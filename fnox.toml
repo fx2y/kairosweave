@@ -1,0 +1,10 @@
+#:schema https://fnox.jdx.dev/schema.json
+if_missing = "error"
+
+[secrets]
+DATABASE_URL = { default = "postgresql+psycopg://postgres:postgres@127.0.0.1:5434/app" }
+MINIO_ROOT_USER = { default = "minioadmin" }
+MINIO_ROOT_PASSWORD = { default = "minioadmin" }
+MINIO_ENDPOINT = { default = "http://127.0.0.1:9000" }
+MINIO_REGION = { default = "us-east-1" }
+MINIO_BUCKET = { default = "kairosweave" }

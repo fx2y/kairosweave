@@ -1,0 +1,217 @@
+min_version = "2024.9.5"
+
+[tools]
+python = "3.12"
+node = "22"
+pnpm = "10"
+uv = "0.9"
+fnox = "latest"
+watchexec = "latest"
+
+[env]
+PROJECT = "kairosweave"
+MISE_JOBS = "8"
+_.python.venv = { path = ".venv", create = true }
+
+[tasks._deps-py]
+description = "sync python deps"
+hide = true
+run = [
+  "uv sync --group dev",
+  "mkdir -p .cache/mise",
+  "touch .cache/mise/deps-py.stamp"
+]
+sources = ["pyproject.toml", "uv.lock"]
+outputs = [".cache/mise/deps-py.stamp"]
+
+[tasks._deps-web]
+description = "sync web deps"
+hide = true
+run = [
+  "pnpm -C apps/web install --no-frozen-lockfile",
+  "mkdir -p .cache/mise",
+  "touch .cache/mise/deps-web.stamp"
+]
+sources = ["pnpm-lock.yaml", "apps/web/package.json", "apps/web/tsconfig.json", "apps/web/biome.json"]
+outputs = [".cache/mise/deps-web.stamp"]
+
+[tasks.doctor]
+description = "validate local environment prerequisites"
+run = [
+  "bash scripts/doctor.sh",
+  "mkdir -p .cache/mise",
+  "touch .cache/mise/doctor.stamp"
+]
+sources = ["scripts/doctor.sh", ".mise.toml"]
+outputs = [".cache/mise/doctor.stamp"]
+
+[tasks.up]
+description = "start pgvector + minio + temporal"
+depends = ["doctor"]
+run = [
+  "fnox exec -- docker compose -f docker-compose.yml up -d",
+  "fnox exec -- docker compose --env-file infra/temporal/.env -f infra/temporal/docker-compose-postgres.yml up -d"
+]
+
+[tasks.down]
+description = "stop local infra"
+run = [
+  "fnox exec -- docker compose -f docker-compose.yml down -v --remove-orphans",
+  "fnox exec -- docker compose --env-file infra/temporal/.env -f infra/temporal/docker-compose-postgres.yml down -v --remove-orphans"
+]
+
+[tasks.reset]
+description = "nuke infra and restart"
+run = ["mise run down", "mise run up"]
+
+[tasks."db:migrate"]
+description = "apply alembic migrations"
+depends = ["up", "_deps-py"]
+run = [
+  "fnox exec -- uv run python scripts/wait_for_db.py",
+  "fnox exec -- uv run alembic upgrade head",
+  "mkdir -p .cache/mise",
+  "touch .cache/mise/db-migrate.stamp"
+]
+sources = ["alembic/**", "src/kairosweave/infra/db.py", "scripts/wait_for_db.py"]
+outputs = [".cache/mise/db-migrate.stamp"]
+
+[tasks."db:seed"]
+description = "seed append-only event fixtures"
+depends = ["db:migrate"]
+run = [
+  "fnox exec -- uv run python scripts/db_seed.py",
+  "mkdir -p .cache/mise",
+  "touch .cache/mise/db-seed.stamp"
+]
+sources = ["scripts/db_seed.py", "src/kairosweave/domain/events.py", "src/kairosweave/services/seeding.py"]
+outputs = [".cache/mise/db-seed.stamp"]
+
+[tasks."db:reset"]
+description = "reset infra + migrate + seed"
+run = ["mise run reset", "mise run db:migrate", "mise run db:seed"]
+
+[tasks.fmt]
+description = "format python + ts"
+depends = ["_deps-py", "_deps-web"]
+run = [
+  "fnox exec -- uv run ruff format .",
+  "fnox exec -- pnpm -C apps/web exec biome format --write .",
+  "mkdir -p .cache/mise",
+  "touch .cache/mise/fmt.stamp"
+]
+sources = ["src/**/*.py", "tests/**/*.py", "scripts/**/*.py", "apps/web/**/*.ts"]
+outputs = [".cache/mise/fmt.stamp"]
+
+[tasks.lint]
+description = "lint python + ts"
+depends = ["_deps-py", "_deps-web"]
+run = [
+  "fnox exec -- uv run ruff check .",
+  "fnox exec -- pnpm -C apps/web exec biome check .",
+  "mkdir -p .cache/mise",
+  "touch .cache/mise/lint.stamp"
+]
+sources = ["src/**/*.py", "tests/**/*.py", "scripts/**/*.py", "apps/web/**/*.ts"]
+outputs = [".cache/mise/lint.stamp"]
+
+[tasks.type]
+description = "typecheck python + ts"
+depends = ["_deps-py", "_deps-web"]
+run = [
+  "fnox exec -- uv run pyright",
+  "fnox exec -- pnpm -C apps/web exec tsc --noEmit",
+  "mkdir -p .cache/mise",
+  "touch .cache/mise/type.stamp"
+]
+sources = ["src/**/*.py", "tests/**/*.py", "scripts/**/*.py", "apps/web/**/*.ts", "pyproject.toml", "apps/web/tsconfig.json"]
+outputs = [".cache/mise/type.stamp"]
+
+[tasks.unit]
+description = "unit + integration tests"
+depends = ["_deps-py"]
+run = [
+  "fnox exec -- uv run pytest -q -n auto",
+  "mkdir -p .cache/mise",
+  "touch .cache/mise/unit.stamp"
+]
+sources = ["src/**/*.py", "tests/**/*.py", "alembic/**", "pyproject.toml"]
+outputs = [".cache/mise/unit.stamp"]
+
+[tasks.db-migrate-check]
+description = "upgrade + autogen drift check"
+depends = ["db:migrate"]
+run = [
+  "fnox exec -- bash scripts/db_migrate_check.sh",
+  "mkdir -p .cache/mise",
+  "touch .cache/mise/db-migrate-check.stamp"
+]
+sources = ["alembic/**", "src/kairosweave/infra/db.py", "scripts/db_migrate_check.sh"]
+outputs = [".cache/mise/db-migrate-check.stamp"]
+
+[tasks."openapi:gen"]
+description = "generate committed OpenAPI snapshot"
+depends = ["_deps-py", "db:migrate"]
+run = [
+  "API_PORT=8001 fnox exec -- ./scripts/with_api.sh bash -lc './scripts/openapi_fetch.sh packages/contracts/openapi.json'",
+  "mkdir -p .cache/mise",
+  "touch .cache/mise/openapi-gen.stamp"
+]
+sources = ["src/**/*.py", "scripts/with_api.sh", "scripts/openapi_fetch.sh"]
+outputs = ["packages/contracts/openapi.json", ".cache/mise/openapi-gen.stamp"]
+
+[tasks."openapi:check"]
+description = "fail on committed schema drift"
+depends = ["_deps-py", "db:migrate"]
+run = [
+  "API_PORT=8002 fnox exec -- ./scripts/with_api.sh bash -lc 'tmp=$(mktemp) && ./scripts/openapi_fetch.sh \"$tmp\" && diff -u packages/contracts/openapi.json \"$tmp\" && rm \"$tmp\"'",
+  "mkdir -p .cache/mise",
+  "touch .cache/mise/openapi-check.stamp"
+]
+sources = ["src/**/*.py", "scripts/openapi_fetch.sh", "packages/contracts/openapi.json"]
+outputs = [".cache/mise/openapi-check.stamp"]
+
+[tasks.api-contract]
+description = "schemathesis property tests from committed openapi"
+depends = ["_deps-py", "openapi:check"]
+run = [
+  "API_PORT=8003 fnox exec -- ./scripts/with_api.sh uv run schemathesis run packages/contracts/openapi.json --url http://127.0.0.1:8003 --checks all",
+  "mkdir -p .cache/mise",
+  "touch .cache/mise/api-contract.stamp"
+]
+sources = ["packages/contracts/openapi.json", "src/**/*.py"]
+outputs = [".cache/mise/api-contract.stamp"]
+
+[tasks.smoke]
+description = "health + db conn + minio put/get"
+depends = ["_deps-py", "db:seed"]
+run = [
+  "API_PORT=8004 fnox exec -- ./scripts/with_api.sh uv run python scripts/smoke.py",
+  "mkdir -p .cache/mise",
+  "touch .cache/mise/smoke.stamp"
+]
+sources = ["scripts/smoke.py", "src/**/*.py"]
+outputs = [".cache/mise/smoke.stamp"]
+
+[tasks.e2e-smoke]
+description = "API blackbox smoke flow"
+depends = ["_deps-py", "db:migrate"]
+run = [
+  "API_PORT=8005 fnox exec -- ./scripts/with_api.sh uv run python scripts/e2e_smoke.py",
+  "mkdir -p .cache/mise",
+  "touch .cache/mise/e2e-smoke.stamp"
+]
+sources = ["scripts/e2e_smoke.py", "src/**/*.py"]
+outputs = [".cache/mise/e2e-smoke.stamp"]
+
+[tasks.verify]
+description = "full fast verification DAG"
+run = [
+  { tasks = ["fmt", "lint", "type", "unit", "db-migrate-check"] },
+  { tasks = ["smoke", "openapi:check", "api-contract", "e2e-smoke"] },
+  "mkdir -p .cache/mise",
+  "touch .cache/mise/verify.stamp",
+  "echo verify:ok"
+]
+sources = ["src/**", "tests/**", "scripts/**", "alembic/**", "packages/contracts/openapi.json", "apps/web/**"]
+outputs = [".cache/mise/verify.stamp"]

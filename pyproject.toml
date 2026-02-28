@@ -1,0 +1,56 @@
+[build-system]
+requires = ["hatchling>=1.27.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "kairosweave"
+version = "0.1.0"
+description = "Mise-first verification harness with deterministic API/DB contracts"
+requires-python = ">=3.12"
+dependencies = [
+  "alembic>=1.14.1,<2",
+  "boto3>=1.36.26,<2",
+  "fastapi>=0.115.9,<1",
+  "httpx>=0.28.1,<1",
+  "psycopg[binary]>=3.2.5,<4",
+  "sqlalchemy>=2.0.38,<3",
+  "uvicorn[standard]>=0.34.0,<1"
+]
+
+[dependency-groups]
+dev = [
+  "hypothesis>=6.127.5,<7",
+  "pyright>=1.1.394,<2",
+  "pytest>=8.3.5,<9",
+  "pytest-xdist>=3.6.1,<4",
+  "ruff>=0.9.10,<1",
+  "schemathesis>=4.0.2,<5",
+  "testcontainers[postgres]>=4.10.0,<5"
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/kairosweave"]
+
+[tool.pytest.ini_options]
+addopts = "-ra"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.ruff.lint.per-file-ignores]
+"alembic/env.py" = ["E402", "I001"]
+"src/kairosweave/api/routes/events.py" = ["B008"]
+"src/kairosweave/api/routes/health.py" = ["B008"]
+
+[tool.pyright]
+venvPath = "."
+venv = ".venv"
+pythonVersion = "3.12"
+include = ["src"]
+typeCheckingMode = "standard"
+reportMissingTypeStubs = "none"
