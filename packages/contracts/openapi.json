@@ -85,80 +85,75 @@
         "title": "EventView",
         "type": "object"
       },
-      "HTTPValidationError": {
+      "Problem": {
+        "description": "RFC 7807 error envelope – single contract for all 4xx/5xx.",
         "properties": {
           "detail": {
-            "items": {
-              "$ref": "#/components/schemas/ValidationError"
-            },
-            "title": "Detail",
-            "type": "array"
-          }
-        },
-        "title": "HTTPValidationError",
-        "type": "object"
-      },
-      "HealthResponse": {
-        "properties": {
-          "app_env": {
-            "title": "App Env",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Detail"
+          },
+          "instance": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Instance"
+          },
+          "status": {
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
             "type": "string"
           },
+          "type": {
+            "default": "about:blank",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "status"
+        ],
+        "title": "Problem",
+        "type": "object"
+      },
+      "ReadyzResponse": {
+        "properties": {
           "db_ok": {
             "title": "Db Ok",
             "type": "boolean"
           },
-          "ok": {
-            "title": "Ok",
+          "minio_ok": {
+            "title": "Minio Ok",
+            "type": "boolean"
+          },
+          "ready": {
+            "title": "Ready",
             "type": "boolean"
           }
         },
         "required": [
-          "ok",
-          "app_env",
-          "db_ok"
+          "ready",
+          "db_ok",
+          "minio_ok"
         ],
-        "title": "HealthResponse",
-        "type": "object"
-      },
-      "ValidationError": {
-        "properties": {
-          "ctx": {
-            "title": "Context",
-            "type": "object"
-          },
-          "input": {
-            "title": "Input"
-          },
-          "loc": {
-            "items": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "integer"
-                }
-              ]
-            },
-            "title": "Location",
-            "type": "array"
-          },
-          "msg": {
-            "title": "Message",
-            "type": "string"
-          },
-          "type": {
-            "title": "Error Type",
-            "type": "string"
-          }
-        },
-        "required": [
-          "loc",
-          "msg",
-          "type"
-        ],
-        "title": "ValidationError",
+        "title": "ReadyzResponse",
         "type": "object"
       }
     }
@@ -169,9 +164,9 @@
   },
   "openapi": "3.1.0",
   "paths": {
-    "/events": {
+    "/api/v1/events": {
       "get": {
-        "operationId": "list_events_events_get",
+        "operationId": "list_events_api_v1_events_get",
         "parameters": [
           {
             "in": "query",
@@ -201,7 +196,7 @@
                   "items": {
                     "$ref": "#/components/schemas/EventView"
                   },
-                  "title": "Response List Events Events Get",
+                  "title": "Response List Events Api V1 Events Get",
                   "type": "array"
                 }
               }
@@ -212,11 +207,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Unprocessable Entity"
           }
         },
         "summary": "List Events",
@@ -225,7 +220,7 @@
         ]
       },
       "post": {
-        "operationId": "append_event_events_post",
+        "operationId": "append_event_api_v1_events_post",
         "requestBody": {
           "content": {
             "application/json": {
@@ -254,11 +249,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Unprocessable Entity"
           }
         },
         "summary": "Append Event",
@@ -267,9 +262,9 @@
         ]
       }
     },
-    "/events/clock": {
+    "/api/v1/events/clock": {
       "get": {
-        "operationId": "event_clock_events_clock_get",
+        "operationId": "event_clock_api_v1_events_clock_get",
         "parameters": [
           {
             "in": "query",
@@ -306,11 +301,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Unprocessable Entity"
           }
         },
         "summary": "Event Clock",
@@ -319,22 +314,50 @@
         ]
       }
     },
-    "/health": {
+    "/healthz": {
       "get": {
-        "operationId": "health_health_get",
+        "description": "Liveness probe – no external deps.",
+        "operationId": "healthz_healthz_get",
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HealthResponse"
+                  "additionalProperties": true,
+                  "title": "Response Healthz Healthz Get",
+                  "type": "object"
                 }
               }
             },
             "description": "Successful Response"
           }
         },
-        "summary": "Health",
+        "summary": "Healthz",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/readyz": {
+      "get": {
+        "description": "Readiness probe – checks DB and MinIO.",
+        "operationId": "readyz_readyz_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadyzResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "503": {
+            "description": "One or more dependencies not ready"
+          }
+        },
+        "summary": "Readyz",
         "tags": [
           "system"
         ]

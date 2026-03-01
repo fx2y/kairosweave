@@ -7,16 +7,15 @@ from datetime import UTC, datetime
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
-from sqlalchemy.engine import Connection, Engine
-from sqlalchemy.orm import Session, sessionmaker
-from testcontainers.postgres import PostgresContainer
-
 from kairosweave.app import create_app
 from kairosweave.config import Settings
 from kairosweave.domain.events import DomainEvent
 from kairosweave.infra.db import EventRepository
 from kairosweave.services.seeding import seed_events
+from sqlalchemy import create_engine
+from sqlalchemy.engine import Connection, Engine
+from sqlalchemy.orm import Session, sessionmaker
+from testcontainers.postgres import PostgresContainer
 
 
 @pytest.fixture(scope="session")

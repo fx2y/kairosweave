@@ -52,6 +52,6 @@ Thumbs.db
 spec-*/
 !spec-0/
 spec-0/*
-!spec-0/01*
+!spec-0/02*
 # spec-0/*.md
 !spec-0/00-learnings.sqlite

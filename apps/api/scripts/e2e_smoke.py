@@ -12,19 +12,19 @@ def main() -> None:
     stream = f"e2e-{datetime.now().strftime('%Y%m%d%H%M%S')}"
 
     create_resp = httpx.post(
-        f"{base_url}/events",
+        f"{base_url}/api/v1/events",
         json={"stream": stream, "kind": "e2e-smoke", "payload": {"ok": True}},
         timeout=10,
     )
     create_resp.raise_for_status()
 
-    list_resp = httpx.get(f"{base_url}/events", params={"stream": stream}, timeout=10)
+    list_resp = httpx.get(f"{base_url}/api/v1/events", params={"stream": stream}, timeout=10)
     list_resp.raise_for_status()
     events = list_resp.json()
     if len(events) != 1:
         raise RuntimeError(f"expected 1 event, got {len(events)}")
 
-    clock_resp = httpx.get(f"{base_url}/events/clock", params={"stream": stream}, timeout=10)
+    clock_resp = httpx.get(f"{base_url}/api/v1/events/clock", params={"stream": stream}, timeout=10)
     clock_resp.raise_for_status()
     clock = clock_resp.json()
     if clock.get("source") != "event-stream":

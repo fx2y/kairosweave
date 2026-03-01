@@ -11,7 +11,7 @@ import psycopg
 def main() -> None:
     api_port = os.environ.get("API_PORT", "8000")
     base_url = f"http://127.0.0.1:{api_port}"
-    response = httpx.get(f"{base_url}/health", timeout=10)
+    response = httpx.get(f"{base_url}/healthz", timeout=10)
     response.raise_for_status()
     body = response.json()
     if not body.get("ok"):

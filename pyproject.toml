@@ -29,11 +29,11 @@ dev = [
 ]
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/kairosweave"]
+packages = ["apps/api/src/kairosweave"]
 
 [tool.pytest.ini_options]
 addopts = "-ra"
-testpaths = ["tests"]
+testpaths = ["apps/api/tests"]
 
 [tool.ruff]
 line-length = 100
@@ -43,14 +43,15 @@ target-version = "py312"
 select = ["E", "F", "I", "B", "UP"]
 
 [tool.ruff.lint.per-file-ignores]
-"alembic/env.py" = ["E402", "I001"]
-"src/kairosweave/api/routes/events.py" = ["B008"]
-"src/kairosweave/api/routes/health.py" = ["B008"]
+"apps/api/alembic/env.py" = ["E402", "I001"]
+"apps/api/src/kairosweave/api/deps.py" = ["B008"]
+"apps/api/src/kairosweave/api/routes/events.py" = ["B008"]
+"apps/api/src/kairosweave/api/routes/health.py" = ["B008"]
 
 [tool.pyright]
 venvPath = "."
 venv = ".venv"
 pythonVersion = "3.12"
-include = ["src"]
+include = ["apps/api/src"]
 typeCheckingMode = "standard"
 reportMissingTypeStubs = "none"

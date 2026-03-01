@@ -2,10 +2,9 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from sqlalchemy.orm import Session
-
 from kairosweave.domain.events import DomainEvent
 from kairosweave.infra.db import EventRepository
+from sqlalchemy.orm import Session
 
 
 def test_repository_is_append_only(db_session: Session) -> None:

@@ -24,7 +24,7 @@ cleanup() {
 trap cleanup EXIT
 
 for _ in $(seq 1 60); do
-  if curl -fsS "${api_url}/health" >/dev/null; then
+  if curl -fsS "${api_url}/healthz" >/dev/null; then
     "$@"
     exit 0
   fi

@@ -5,11 +5,10 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
+from kairosweave.domain.events import DomainEvent
 from sqlalchemy import BIGINT, JSON, DateTime, String, create_engine, func, select
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
-
-from kairosweave.domain.events import DomainEvent
 
 
 class Base(DeclarativeBase):
