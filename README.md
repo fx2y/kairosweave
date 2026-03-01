@@ -45,3 +45,19 @@ mise run api-contract
 ```
 
 OpenAPI snapshot is committed at `packages/contracts/openapi.json`; drift fails verification.
+
+## SDK
+
+TypeScript client is generated from the committed snapshot and stored at `packages/sdk/src/`.
+
+```bash
+mise run sdk:gen    # regenerate (idempotent)
+mise run sdk:check  # typecheck
+mise run sdk:drift  # assert committed SDK matches snapshot (C12)
+```
+
+The Next.js app (`apps/web`) consumes the SDK via `transpilePackages`.
+
+## Mention pipeline
+
+Content → regex extraction (emails→Person entities, URLs→Organization entities) → idempotent upsert into `mention` table via ON CONFLICT DO NOTHING (span uniqueness). Optional LLM adapter composable via `ExtractorProtocol`.

@@ -17,6 +17,7 @@ from sqlalchemy import (
     Index,
     Integer,
     String,
+    UniqueConstraint,
     func,
 )
 from sqlalchemy import (
@@ -110,6 +111,12 @@ class EntityRedirectRecord(Base):
 
 class MentionRecord(Base):
     __tablename__ = "mention"
+    __table_args__ = (
+        # ST14: composite unique enables ON CONFLICT DO NOTHING upsert
+        UniqueConstraint(
+            "content_id", "entity_id", "span_start", "span_end", name="uq_mention_span"
+        ),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     content_id: Mapped[UUID] = mapped_column(

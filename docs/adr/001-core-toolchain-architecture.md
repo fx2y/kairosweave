@@ -13,14 +13,17 @@ Strict determinism, CI/local parity, sub-second verify cycles. Banned: ad-hoc CL
 **Constraint**: CI and local dev share the exact same entrypoint: `mise run up && mise run verify`.
 
 ### Mechanism
-- **Task DAG**: `verify` invokes `fmt, lint, type, unit, api-contract, db-migrate-check, smoke, e2e-smoke` in parallel.
+- **Task DAG**: `verify` first wave: `fmt, lint, type, unit, db-migrate-check, pre-commit, sdk:check, sdk:drift`; second wave: `smoke, openapi:check, api-contract, e2e-smoke`.
 - **Caching**: `sources`/`outputs` stamps enable incremental/zero-time skips.
 - **Preflight**: `mise run doctor` validates docker daemon, symlinks `fnox`/`watchexec` to `~/.local/bin` to unblock non-interactive shells.
 
 ```toml
-# snippet: mise.toml verify DAG
+# snippet: mise.toml verify DAG (CY1C)
 [tasks.verify]
-depends = ["fmt", "lint", "type", "unit", "api-contract", "db-migrate-check"]
+run = [
+  { tasks = ["fmt", "lint", "type", "unit", "db-migrate-check", "pre-commit", "sdk:check", "sdk:drift"] },
+  { tasks = ["smoke", "openapi:check", "api-contract", "e2e-smoke"] },
+]
 ```
 
 ## 2. Secrets Management: `fnox` Only
@@ -69,5 +72,6 @@ UI:8088];
 ### Workflow Example: Modifying the API
 1. Modify FastAPI route.
 2. Run `mise run verify` -> **FAILS** (OpenAPI snapshot drift).
-3. Run `mise run run openapi:snapshot` to accept new schema.
-4. Run `mise run verify` -> `schemathesis` fuzzes new endpoints -> **PASS**.
+3. Run `mise run openapi:gen` to accept new schema.
+4. Run `mise run sdk:gen` to regenerate TypeScript SDK; commit updated `packages/sdk/src/`.
+5. Run `mise run verify` -> `schemathesis` fuzzes new endpoints -> **PASS**.

@@ -124,7 +124,7 @@ run = [
   "mkdir -p .cache/mise",
   "touch .cache/mise/type.stamp"
 ]
-sources = ["apps/api/src/**/*.py", "apps/api/tests/**/*.py", "apps/api/scripts/**/*.py", "apps/web/**/*.ts", "apps/web/**/*.tsx", "pyproject.toml", "apps/web/tsconfig.json"]
+sources = ["apps/api/src/**/*.py", "apps/api/tests/**/*.py", "apps/api/scripts/**/*.py", "apps/web/**/*.ts", "apps/web/**/*.tsx", "pyproject.toml", "apps/web/tsconfig.json", "packages/sdk/src/**/*.ts"]
 outputs = [".cache/mise/type.stamp"]
 
 [tasks.unit]
@@ -226,14 +226,36 @@ run = [
 sources = ["packages/contracts/openapi.json"]
 outputs = [".cache/mise/sdk-gen.stamp", "packages/sdk/src"]
 
+[tasks."sdk:check"]
+description = "typecheck generated SDK (C12)"
+depends = ["_deps-web", "sdk:gen"]
+run = [
+  "pnpm -C packages/sdk run check",
+  "mkdir -p .cache/mise",
+  "touch .cache/mise/sdk-check.stamp"
+]
+sources = ["packages/sdk/src/**/*.ts", "packages/sdk/tsconfig.json"]
+outputs = [".cache/mise/sdk-check.stamp"]
+
+[tasks."sdk:drift"]
+description = "assert committed SDK matches openapi snapshot – fail on any diff (C12)"
+depends = ["sdk:gen"]
+run = [
+  "git diff --exit-code packages/sdk/src/ || (echo 'SDK drift: commit output of mise run sdk:gen' && exit 1)",
+  "mkdir -p .cache/mise",
+  "touch .cache/mise/sdk-drift.stamp"
+]
+sources = ["packages/contracts/openapi.json", "packages/sdk/src/**"]
+outputs = [".cache/mise/sdk-drift.stamp"]
+
 [tasks.verify]
 description = "full fast verification DAG"
 run = [
-  { tasks = ["fmt", "lint", "type", "unit", "db-migrate-check", "pre-commit"] },
+  { tasks = ["fmt", "lint", "type", "unit", "db-migrate-check", "pre-commit", "sdk:check", "sdk:drift"] },
   { tasks = ["smoke", "openapi:check", "api-contract", "e2e-smoke"] },
   "mkdir -p .cache/mise",
   "touch .cache/mise/verify.stamp",
   "echo verify:ok"
 ]
-sources = ["apps/api/src/**", "apps/api/tests/**", "apps/api/scripts/**", "apps/api/alembic/**", "packages/contracts/openapi.json", "apps/web/**"]
+sources = ["apps/api/src/**", "apps/api/tests/**", "apps/api/scripts/**", "apps/api/alembic/**", "packages/contracts/openapi.json", "apps/web/**", "packages/sdk/src/**"]
 outputs = [".cache/mise/verify.stamp"]
