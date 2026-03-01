@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-uv run alembic upgrade head
-uv run alembic check
+# Called from mise task under fnox exec; venv is active, alembic is in PATH.
+alembic upgrade head
+alembic check

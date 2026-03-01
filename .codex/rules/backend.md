@@ -4,7 +4,7 @@ paths: ["src/**", "infra/**", "docker-compose*.yml"]
 ---
 # ARCHITECTURE & INFRA
 
-- **SoC Strictness**: 
+- **SoC Strictness**:
   - `src/api/`: FastAPI routes. THIN. HTTP translation only. Validates stream/kind token patterns. Maps SQL payload exceptions -> `422`. `500`s forbidden. Document parser `400`.
   - `src/domain/`: Pure logic. Event clock center.
   - `src/infra/`: SQLAlchemy repos. External IO.

@@ -28,11 +28,11 @@ outputs = [".cache/mise/deps-py.stamp"]
 description = "sync web deps"
 hide = true
 run = [
-  "pnpm -C apps/web install --no-frozen-lockfile",
+  "pnpm install --no-frozen-lockfile",
   "mkdir -p .cache/mise",
   "touch .cache/mise/deps-web.stamp"
 ]
-sources = ["pnpm-lock.yaml", "apps/web/package.json", "apps/web/tsconfig.json", "apps/web/biome.json"]
+sources = ["pnpm-lock.yaml", "pnpm-workspace.yaml", "apps/web/package.json", "apps/web/tsconfig.json", "apps/web/biome.json", "packages/sdk/package.json"]
 outputs = [".cache/mise/deps-web.stamp"]
 
 [tasks.doctor]
@@ -100,7 +100,7 @@ run = [
   "mkdir -p .cache/mise",
   "touch .cache/mise/fmt.stamp"
 ]
-sources = ["apps/api/src/**/*.py", "apps/api/tests/**/*.py", "apps/api/scripts/**/*.py", "apps/web/**/*.ts"]
+sources = ["apps/api/src/**/*.py", "apps/api/tests/**/*.py", "apps/api/scripts/**/*.py", "apps/web/**/*.ts", "apps/web/**/*.tsx"]
 outputs = [".cache/mise/fmt.stamp"]
 
 [tasks.lint]
@@ -112,7 +112,7 @@ run = [
   "mkdir -p .cache/mise",
   "touch .cache/mise/lint.stamp"
 ]
-sources = ["apps/api/src/**/*.py", "apps/api/tests/**/*.py", "apps/api/scripts/**/*.py", "apps/web/**/*.ts"]
+sources = ["apps/api/src/**/*.py", "apps/api/tests/**/*.py", "apps/api/scripts/**/*.py", "apps/web/**/*.ts", "apps/web/**/*.tsx"]
 outputs = [".cache/mise/lint.stamp"]
 
 [tasks.type]
@@ -124,7 +124,7 @@ run = [
   "mkdir -p .cache/mise",
   "touch .cache/mise/type.stamp"
 ]
-sources = ["apps/api/src/**/*.py", "apps/api/tests/**/*.py", "apps/api/scripts/**/*.py", "apps/web/**/*.ts", "pyproject.toml", "apps/web/tsconfig.json"]
+sources = ["apps/api/src/**/*.py", "apps/api/tests/**/*.py", "apps/api/scripts/**/*.py", "apps/web/**/*.ts", "apps/web/**/*.tsx", "pyproject.toml", "apps/web/tsconfig.json"]
 outputs = [".cache/mise/type.stamp"]
 
 [tasks.unit]
@@ -175,7 +175,7 @@ outputs = [".cache/mise/openapi-check.stamp"]
 description = "schemathesis property tests from committed openapi"
 depends = ["_deps-py", "openapi:check"]
 run = [
-  "API_PORT=8003 fnox exec -- ./apps/api/scripts/with_api.sh uv run schemathesis run packages/contracts/openapi.json --url http://127.0.0.1:8003 --checks all",
+  "API_PORT=8003 fnox exec -- ./apps/api/scripts/with_api.sh schemathesis run packages/contracts/openapi.json --url http://127.0.0.1:8003 --checks all",
   "mkdir -p .cache/mise",
   "touch .cache/mise/api-contract.stamp"
 ]
@@ -186,7 +186,7 @@ outputs = [".cache/mise/api-contract.stamp"]
 description = "health + db conn + minio put/get"
 depends = ["_deps-py", "db:seed"]
 run = [
-  "API_PORT=8004 fnox exec -- ./apps/api/scripts/with_api.sh uv run python apps/api/scripts/smoke.py",
+  "API_PORT=8004 fnox exec -- ./apps/api/scripts/with_api.sh python apps/api/scripts/smoke.py",
   "mkdir -p .cache/mise",
   "touch .cache/mise/smoke.stamp"
 ]
@@ -197,17 +197,39 @@ outputs = [".cache/mise/smoke.stamp"]
 description = "API blackbox smoke flow"
 depends = ["_deps-py", "db:migrate"]
 run = [
-  "API_PORT=8005 fnox exec -- ./apps/api/scripts/with_api.sh uv run python apps/api/scripts/e2e_smoke.py",
+  "API_PORT=8005 fnox exec -- ./apps/api/scripts/with_api.sh python apps/api/scripts/e2e_smoke.py",
   "mkdir -p .cache/mise",
   "touch .cache/mise/e2e-smoke.stamp"
 ]
 sources = ["apps/api/scripts/e2e_smoke.py", "apps/api/src/**/*.py"]
 outputs = [".cache/mise/e2e-smoke.stamp"]
 
+[tasks."pre-commit"]
+description = "run pre-commit hooks on all files"
+depends = ["_deps-py"]
+run = [
+  "fnox exec -- uv run pre-commit run --all-files",
+  "mkdir -p .cache/mise",
+  "touch .cache/mise/pre-commit.stamp"
+]
+sources = [".pre-commit-config.yaml", "apps/api/src/**/*.py", "apps/api/tests/**/*.py"]
+outputs = [".cache/mise/pre-commit.stamp"]
+
+[tasks."sdk:gen"]
+description = "generate TypeScript SDK from committed OpenAPI snapshot"
+depends = ["_deps-web"]
+run = [
+  "pnpm -C packages/sdk exec openapi-generator-cli generate -i ../../packages/contracts/openapi.json -g typescript-fetch -o src --additional-properties=useSingleRequestParameter=true,supportsES6=true",
+  "mkdir -p .cache/mise",
+  "touch .cache/mise/sdk-gen.stamp"
+]
+sources = ["packages/contracts/openapi.json"]
+outputs = [".cache/mise/sdk-gen.stamp", "packages/sdk/src"]
+
 [tasks.verify]
 description = "full fast verification DAG"
 run = [
-  { tasks = ["fmt", "lint", "type", "unit", "db-migrate-check"] },
+  { tasks = ["fmt", "lint", "type", "unit", "db-migrate-check", "pre-commit"] },
   { tasks = ["smoke", "openapi:check", "api-contract", "e2e-smoke"] },
   "mkdir -p .cache/mise",
   "touch .cache/mise/verify.stamp",

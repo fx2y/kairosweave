@@ -12,7 +12,7 @@ api_url="http://${api_host}:${api_port}"
 log_file=".cache/mise/api.log"
 mkdir -p .cache/mise
 
-uv run uvicorn kairosweave.main:app --host "${api_host}" --port "${api_port}" >"${log_file}" 2>&1 &
+uvicorn kairosweave.main:app --host "${api_host}" --port "${api_port}" >"${log_file}" 2>&1 &
 server_pid="$!"
 
 cleanup() {

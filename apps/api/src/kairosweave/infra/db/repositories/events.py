@@ -1,3 +1,5 @@
+"""Event ledger repository: append-only event persistence."""
+
 from __future__ import annotations
 
 from collections.abc import Sequence
@@ -6,41 +8,9 @@ from datetime import datetime
 from typing import Any
 
 from kairosweave.domain.events import DomainEvent
-from sqlalchemy import BIGINT, JSON, DateTime, String, create_engine, func, select
-from sqlalchemy.engine import Engine
-from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
-
-
-class Base(DeclarativeBase):
-    pass
-
-
-class EventRecord(Base):
-    __tablename__ = "events"
-
-    id: Mapped[int] = mapped_column(BIGINT, primary_key=True, autoincrement=True)
-    stream: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
-    kind: Mapped[str] = mapped_column(String(128), nullable=False)
-    payload: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
-    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
-    )
-
-
-SessionFactory = sessionmaker[Session]
-
-
-def build_engine(database_url: str) -> Engine:
-    return create_engine(database_url, pool_pre_ping=True, future=True)
-
-
-def build_session_factory(engine: Engine) -> SessionFactory:
-    return sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
-
-
-def ping_database(session: Session) -> bool:
-    return session.execute(select(1)).scalar_one() == 1
+from kairosweave.infra.db.models import EventRecord
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 
 @dataclass(slots=True)

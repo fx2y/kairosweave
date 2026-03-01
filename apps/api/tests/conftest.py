@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-import os
-import subprocess
 from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
+from alembic import command as alembic_command
+from alembic.config import Config as AlembicConfig
 from fastapi.testclient import TestClient
 from kairosweave.app import create_app
 from kairosweave.config import Settings
@@ -34,8 +34,9 @@ def database_url() -> str:
         else:
             normalized = raw
 
-        env = os.environ | {"DATABASE_URL": normalized}
-        subprocess.run(["uv", "run", "alembic", "upgrade", "head"], check=True, env=env)
+        alembic_cfg = AlembicConfig("alembic.ini")
+        alembic_cfg.set_main_option("sqlalchemy.url", normalized)
+        alembic_command.upgrade(alembic_cfg, "head")
         yield normalized
 
 

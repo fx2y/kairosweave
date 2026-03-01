@@ -1,2 +1,8 @@
 packages:
   - apps/web
+  - packages/sdk
+
+onlyBuiltDependencies:
+  - "@biomejs/biome"
+  - "@openapitools/openapi-generator-cli"
+  - sharp

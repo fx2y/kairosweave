@@ -13,7 +13,8 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from kairosweave.infra.db import Base
+import kairosweave.infra.db  # noqa: F401 – triggers __init__.py which loads all models into Base.metadata
+from kairosweave.infra.db.base import Base
 
 config = context.config
 if config.config_file_name is not None:
@@ -23,6 +24,9 @@ target_metadata = Base.metadata
 
 
 def _database_url() -> str:
+    cfg_url = config.get_main_option("sqlalchemy.url")
+    if cfg_url:
+        return cfg_url
     return os.environ.get(
         "DATABASE_URL", "postgresql+psycopg://postgres:postgres@127.0.0.1:5434/app"
     )
