@@ -7,10 +7,10 @@ Search: trigram similarity, score desc + entity_id asc tie-break (TK12).
 from __future__ import annotations
 
 import logging
-from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from kairosweave.api.deps import get_entity_service, get_session
+from kairosweave.api.routes._ids import parse_uuid_or_404
 from kairosweave.api.schemas import (
     EntityCreateResponse,
     EntityIn,
@@ -100,11 +100,11 @@ def search_entities(
     responses={404: {"description": "Entity not found or redirect target missing"}},
 )
 def get_entity(
-    entity_id: UUID,
+    entity_id: str,
     service: EntityCommandService = Depends(get_entity_service),
 ) -> EntityOut:
     """Fetch canonical entity, following redirects (TK11)."""
-    record = service.get_by_id(entity_id)
+    record = service.get_by_id(parse_uuid_or_404(entity_id, "entity not found"))
     if record is None:
         raise HTTPException(status_code=404, detail="entity not found")
     return EntityOut(

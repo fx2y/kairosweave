@@ -107,8 +107,8 @@ class EntityIn(BaseModel):
 
     @model_validator(mode="after")
     def _validate_schema_org(self) -> EntityIn:
-        if not self.context.startswith(_SCHEMA_ORG_PREFIX):
-            raise ValueError(f"@context must start with {_SCHEMA_ORG_PREFIX!r}")
+        if self.context != _SCHEMA_ORG_PREFIX:
+            raise ValueError(f"@context must equal {_SCHEMA_ORG_PREFIX!r}")
         if self.type not in ALLOWED_SCHEMA_ORG_TYPES:
             raise ValueError(f"@type must be one of {sorted(ALLOWED_SCHEMA_ORG_TYPES)}")
         return self

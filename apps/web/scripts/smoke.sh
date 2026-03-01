@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [ -z "${WEB_URL:-}" ]; then
+  echo "WEB_URL is required" >&2
+  exit 64
+fi
+
+html_file="$(mktemp)"
+trap 'rm -f "${html_file}"' EXIT
+
+curl -fsS "${WEB_URL}/" >"${html_file}"
+grep -Fq "Contract-first evidence graph." "${html_file}"
+grep -Fq "System Health" "${html_file}"
+grep -Fq "Entity Search" "${html_file}"
+
+health_calls="$(grep -Fc 'GET /healthz HTTP/1.1" 200 OK' .cache/mise/api.log || true)"
+search_calls="$(grep -Fc 'GET /api/v1/entity/search?q=example HTTP/1.1" 200 OK' .cache/mise/api.log || true)"
+
+[ "${health_calls}" -ge 2 ]
+[ "${search_calls}" -ge 1 ]

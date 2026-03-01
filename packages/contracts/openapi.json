@@ -251,7 +251,7 @@
         "properties": {
           "@context": {
             "minLength": 1,
-            "pattern": "^https://schema\\.org",
+            "pattern": "^https://schema\\.org$",
             "title": "@Context",
             "type": "string"
           },
@@ -553,12 +553,37 @@
                 }
               }
             },
-            "description": "Content already exists – idempotent no-op"
+            "description": "Content already exists – idempotent no-op",
+            "links": {
+              "fetchContentById": {
+                "description": "Follow the returned content_id into the canonical GET route.",
+                "operationId": "get_content_api_v1_content__content_id__get",
+                "parameters": {
+                  "content_id": "$response.body#/id"
+                }
+              }
+            }
           },
           "201": {
-            "description": "Content ingested and stored"
+            "description": "Content ingested and stored",
+            "links": {
+              "fetchContentById": {
+                "description": "Follow the returned content_id into the canonical GET route.",
+                "operationId": "get_content_api_v1_content__content_id__get",
+                "parameters": {
+                  "content_id": "$response.body#/id"
+                }
+              }
+            }
           },
           "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
             "description": "Malformed multipart body"
           },
           "422": {
@@ -588,7 +613,11 @@
             "name": "content_id",
             "required": true,
             "schema": {
+              "examples": [
+                "00000000-0000-0000-0000-000000000000"
+              ],
               "format": "uuid",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
               "title": "Content Id",
               "type": "string"
             }
@@ -606,6 +635,13 @@
             "description": "Successful Response"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
             "description": "Content not found"
           },
           "422": {
@@ -616,7 +652,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Validation Error"
           }
         },
         "summary": "Get Content",
@@ -648,7 +684,16 @@
                 }
               }
             },
-            "description": "Entity already resolved – idempotent no-op"
+            "description": "Entity already resolved – idempotent no-op",
+            "links": {
+              "fetchEntityById": {
+                "description": "Follow the returned entity_id into the canonical GET route.",
+                "operationId": "get_entity_api_v1_entity__entity_id__get",
+                "parameters": {
+                  "entity_id": "$response.body#/id"
+                }
+              }
+            }
           },
           "201": {
             "content": {
@@ -658,9 +703,25 @@
                 }
               }
             },
-            "description": "Entity created"
+            "description": "Entity created",
+            "links": {
+              "fetchEntityById": {
+                "description": "Follow the returned entity_id into the canonical GET route.",
+                "operationId": "get_entity_api_v1_entity__entity_id__get",
+                "parameters": {
+                  "entity_id": "$response.body#/id"
+                }
+              }
+            }
           },
           "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
             "description": "Malformed JSON body"
           },
           "422": {
@@ -671,7 +732,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Invalid Schema.org @context/@type"
           }
         },
         "summary": "Create Or Resolve Entity",
@@ -717,7 +778,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Missing or empty query"
           }
         },
         "summary": "Search Entities",
@@ -736,7 +797,11 @@
             "name": "entity_id",
             "required": true,
             "schema": {
+              "examples": [
+                "00000000-0000-0000-0000-000000000000"
+              ],
               "format": "uuid",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
               "title": "Entity Id",
               "type": "string"
             }
@@ -754,6 +819,13 @@
             "description": "Successful Response"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
             "description": "Entity not found or redirect target missing"
           },
           "422": {
@@ -764,7 +836,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Validation Error"
           }
         },
         "summary": "Get Entity",
@@ -820,7 +892,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Validation Error"
           }
         },
         "summary": "List Events",
@@ -852,6 +924,13 @@
             "description": "Successful Response"
           },
           "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
             "description": "Malformed JSON body"
           },
           "422": {
@@ -862,7 +941,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Invalid event payload"
           }
         },
         "summary": "Append Event",
@@ -914,7 +993,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Validation Error"
           }
         },
         "summary": "Event Clock",
@@ -961,6 +1040,13 @@
             "description": "Successful Response"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
             "description": "One or more dependencies not ready"
           }
         },

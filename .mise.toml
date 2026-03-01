@@ -100,7 +100,21 @@ run = [
   "mkdir -p .cache/mise",
   "touch .cache/mise/fmt.stamp"
 ]
-sources = ["apps/api/src/**/*.py", "apps/api/tests/**/*.py", "apps/api/scripts/**/*.py", "apps/web/**"]
+sources = [
+  "apps/api/src/**/*.py",
+  "apps/api/tests/**/*.py",
+  "apps/api/scripts/**/*.py",
+  "apps/web/app/**",
+  "apps/web/components/**",
+  "apps/web/lib/**",
+  "apps/web/scripts/**",
+  "apps/web/package.json",
+  "apps/web/tsconfig.json",
+  "apps/web/biome.json",
+  "apps/web/next.config.ts",
+  "apps/web/postcss.config.mjs",
+  "apps/web/components.json"
+]
 outputs = [".cache/mise/fmt.stamp"]
 
 [tasks.lint]
@@ -112,7 +126,21 @@ run = [
   "mkdir -p .cache/mise",
   "touch .cache/mise/lint.stamp"
 ]
-sources = ["apps/api/src/**/*.py", "apps/api/tests/**/*.py", "apps/api/scripts/**/*.py", "apps/web/**"]
+sources = [
+  "apps/api/src/**/*.py",
+  "apps/api/tests/**/*.py",
+  "apps/api/scripts/**/*.py",
+  "apps/web/app/**",
+  "apps/web/components/**",
+  "apps/web/lib/**",
+  "apps/web/scripts/**",
+  "apps/web/package.json",
+  "apps/web/tsconfig.json",
+  "apps/web/biome.json",
+  "apps/web/next.config.ts",
+  "apps/web/postcss.config.mjs",
+  "apps/web/components.json"
+]
 outputs = [".cache/mise/lint.stamp"]
 
 [tasks.type]
@@ -175,7 +203,7 @@ outputs = [".cache/mise/openapi-check.stamp"]
 description = "schemathesis property tests from committed openapi"
 depends = ["_deps-py", "openapi:check"]
 run = [
-  "API_PORT=8003 fnox exec -- ./apps/api/scripts/with_api.sh schemathesis run packages/contracts/openapi.json --url http://127.0.0.1:8003 --checks all --exclude-checks negative_data_rejection",
+  "API_PORT=8003 fnox exec -- ./apps/api/scripts/with_api.sh schemathesis run packages/contracts/openapi.json --url http://127.0.0.1:8003 --checks all --exclude-checks negative_data_rejection --warnings missing_auth,missing_test_data,missing_deserializer,unused_openapi_auth,unsupported_regex",
   "mkdir -p .cache/mise",
   "touch .cache/mise/api-contract.stamp"
 ]
@@ -216,8 +244,22 @@ sources = [
   ".pre-commit-config.yaml",
   ".gitignore",
   ".mise.toml",
-  "apps/**",
-  "packages/**",
+  "apps/api/src/**",
+  "apps/api/tests/**/*.py",
+  "apps/api/scripts/**/*.py",
+  "apps/api/alembic/**",
+  "apps/web/app/**",
+  "apps/web/components/**",
+  "apps/web/lib/**",
+  "apps/web/scripts/**",
+  "apps/web/package.json",
+  "apps/web/tsconfig.json",
+  "apps/web/biome.json",
+  "apps/web/next.config.ts",
+  "apps/web/postcss.config.mjs",
+  "apps/web/components.json",
+  "packages/contracts/openapi.json",
+  "packages/sdk/**",
   "docs/**/*.md",
   "*.toml",
   "*.yaml",
@@ -270,13 +312,59 @@ run = [
 sources = ["packages/contracts/openapi.json", "packages/sdk/src/**", ".mise.toml"]
 outputs = [".cache/mise/sdk-drift.stamp"]
 
+[tasks."web:build"]
+description = "build the shipped Next.js app against the committed SDK"
+depends = ["_deps-web", "sdk:gen"]
+run = [
+  "fnox exec -- pnpm -C apps/web exec next build",
+  "mkdir -p .cache/mise",
+  "touch .cache/mise/web-build.stamp"
+]
+sources = [
+  "apps/web/app/**",
+  "apps/web/components/**",
+  "apps/web/lib/**",
+  "apps/web/scripts/**",
+  "apps/web/package.json",
+  "apps/web/tsconfig.json",
+  "apps/web/biome.json",
+  "apps/web/next.config.ts",
+  "apps/web/postcss.config.mjs",
+  "packages/sdk/src/**",
+  "packages/contracts/openapi.json",
+  "pnpm-lock.yaml"
+]
+outputs = [".cache/mise/web-build.stamp", "apps/web/.next"]
+
+[tasks."web:smoke"]
+description = "boot the built Next.js app and assert live SDK data renders"
+depends = ["db:seed", "web:build"]
+run = [
+  "API_PORT=8006 fnox exec -- ./apps/api/scripts/with_api.sh bash -lc 'WEB_PORT=3006 NEXT_PUBLIC_API_URL=http://127.0.0.1:8006 ./apps/web/scripts/with_web.sh bash apps/web/scripts/smoke.sh'",
+  "mkdir -p .cache/mise",
+  "touch .cache/mise/web-smoke.stamp"
+]
+sources = [
+  "apps/web/app/**",
+  "apps/web/components/**",
+  "apps/web/lib/**",
+  "apps/web/scripts/**",
+  "apps/web/package.json",
+  "apps/web/next.config.ts",
+  "packages/sdk/src/**",
+  "apps/api/src/**",
+  "apps/api/scripts/with_api.sh",
+  "packages/contracts/openapi.json"
+]
+outputs = [".cache/mise/web-smoke.stamp"]
+
 [tasks.verify]
 description = "full fast verification DAG"
 run = [
   { tasks = ["fmt"] },
-  { tasks = ["lint", "type", "unit", "db-migrate-check", "sdk:lint", "sdk:check", "sdk:drift"] },
+  { tasks = ["lint", "type", "unit", "db-migrate-check", "sdk:lint", "sdk:check", "sdk:drift", "web:build"] },
   { tasks = ["pre-commit"] },
-  { tasks = ["smoke", "openapi:check", "api-contract", "e2e-smoke"] },
+  { tasks = ["smoke", "openapi:check", "api-contract", "e2e-smoke", "web:smoke"] },
   "mkdir -p .cache/mise",
   "touch .cache/mise/verify.stamp",
   "echo verify:ok"

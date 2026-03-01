@@ -2,13 +2,19 @@
 description: System architecture, Temporal compose, pgvector
 paths: ["src/**", "infra/**", "docker-compose*.yml"]
 ---
-# ARCHITECTURE & INFRA
+# ARCHITECTURE (PYTHON / FASTAPI)
 
-- **SoC Strictness**:
-  - `src/api/`: FastAPI routes. THIN. HTTP translation only. Validates stream/kind token patterns. Maps SQL payload exceptions -> `422`. `500`s forbidden. Document parser `400`.
-  - `src/domain/`: Pure logic. Event clock center.
-  - `src/infra/`: SQLAlchemy repos. External IO.
-- **Local Infra (Docker Compose)**:
-  - `pgvector/pgvector:pg18-trixie`. Map host `5434` (dodging `5432` collision). Data volume: `/var/lib/postgresql/data`.
-  - Temporal: Vendored official compose. Patched ports to avoid app collision (Temporal PG: `5433`, UI: `8088`).
-  - MinIO: Official image.
+- **SoC STRICTNESS**:
+  - `src/api/`: FASTAPI. Thin. HTTP translation, I/O validation. NEVER touch `SQLAlchemy` directly (use Depends injected Services). Maps exceptions to 400/422 (Problem schema). `500`s = FATAL.
+  - `src/domain/`: PURE LOGIC. Event clock. Pure fns (e.g., `RegexExtractor`). 
+  - `src/infra/`: IO & DB. `SQLAlchemy` repos.
+- **DB MODELS**: 
+  - `infra/db/__init__.py` re-exports all models.
+  - `alembic/env.py` imports `kairosweave.infra.db` ONCE to avoid `Table already defined` errors.
+- **DB SCHEMA**:
+  - JSONB > JSON. 
+  - Model `__table_args__` indices MUST match Alembic `op.create_index` (no raw `op.execute` for indices).
+- **ROUTING RULES**:
+  - Exact match (`/search`) BEFORE path params (`/{id}`).
+  - Endpoints validate inputs strictly (e.g., regex-scheme token checks). Strip null bytes (`\x00`) recursively from JSON payloads.
+  - `healthz` / `readyz` are root-level (k8s standard). `readyz` emits explicit 503 on dependency failure.

@@ -9,10 +9,13 @@
   --muted-foreground: #486581;
   --border: #bcccdc;
   --ring: #102a43;
+  --font-body: "IBM Plex Sans", "Avenir Next", "Segoe UI", sans-serif;
+  --font-heading: "Space Grotesk", "Arial Narrow", sans-serif;
 }
 
 body {
   background: radial-gradient(circle at 20% 10%, #d9e2ec 0%, transparent 45%),
     radial-gradient(circle at 80% 20%, #f7c59f 0%, transparent 35%), var(--background);
   color: var(--foreground);
+  font-family: var(--font-body);
 }

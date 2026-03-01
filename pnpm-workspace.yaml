@@ -5,4 +5,5 @@ packages:
 onlyBuiltDependencies:
   - "@biomejs/biome"
   - "@openapitools/openapi-generator-cli"
+  - "@tailwindcss/oxide"
   - sharp

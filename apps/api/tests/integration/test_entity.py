@@ -93,6 +93,11 @@ def test_get_entity_not_found(client: TestClient) -> None:
     assert resp.status_code == 404
 
 
+def test_get_entity_malformed_id_returns_404(client: TestClient) -> None:
+    resp = client.get("/api/v1/entity/not-a-uuid")
+    assert resp.status_code == 404
+
+
 # ---------------------------------------------------------------------------
 # G-CY1B-02: Search (N432 / ST11 / TK12)
 # ---------------------------------------------------------------------------

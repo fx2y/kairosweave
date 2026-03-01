@@ -86,6 +86,11 @@ def test_get_content_not_found(client: TestClient) -> None:
     assert resp.status_code == 404
 
 
+def test_get_content_malformed_id_returns_404(client: TestClient) -> None:
+    resp = client.get("/api/v1/content/not-a-uuid")
+    assert resp.status_code == 404
+
+
 def test_invalid_meta_json_defaults_to_empty_object(client: TestClient) -> None:
     """Malformed meta JSON is normalized to {} for multipart compatibility."""
     resp = client.post(

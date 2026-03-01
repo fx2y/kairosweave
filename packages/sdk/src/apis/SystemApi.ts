@@ -13,10 +13,12 @@
  */
 
 import * as runtime from '../runtime';
-import type { HealthzResponse, ReadyzResponse } from '../models/index';
+import type { HealthzResponse, Problem, ReadyzResponse } from '../models/index';
 import {
   HealthzResponseFromJSON,
   HealthzResponseToJSON,
+  ProblemFromJSON,
+  ProblemToJSON,
   ReadyzResponseFromJSON,
   ReadyzResponseToJSON,
 } from '../models/index';

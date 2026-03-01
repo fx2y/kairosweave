@@ -1,18 +1,25 @@
-# ∇ KAIROSWEAVE POLICIES
+# ∇ KAIROSWEAVE: CORE MANDATES (v2)
 
-## INVARIANTS (HARD)
-- **100% MISE**: NO bespoke runners (`npm/uv/pytest` directly = fatal). All execution goes through `mise run <task>`.
-- **0 SECRETS**: NO `.env`. `fnox` ONLY. Secrets surface strictly inside `fnox exec -- mise run <task>`.
-- **CI/LOCAL PARITY**: CI identically runs `mise run verify` via `jdx/mise-action`. NO custom CI scripts.
-- **CONTRACT = SOT**: OpenAPI snapshot committed. CI drift = fatal. Schemathesis fuzzing enforces 100% compliance.
-- **SPEED DOCTRINE**: Sub-sec dev loops. Aggressive caching. BANNED: slow tools. BLESSED: `uv+ruff`, `pnpm+biome`.
+## 0. METARULES
+- **ULTRA-TERSE**: No boilerplate. Density > verbosity.
+- **ZERO DRIFT**: Code = Schema = Docs. CI fails if anything is uncommitted/dirty.
 
-## BOOTSTRAP & DEV LOOP
-- Bootstrap: `mise install && fnox exec -- mise run up && fnox exec -- mise run verify`
-- Watch: `mise watch verify` (parallel, incremental via `watchexec`).
-- Env: Symlink `fnox` and `watchexec` to `~/.local/bin` for shell unblocking.
+## 1. EXECUTION & SECRETS
+- **100% MISE**: `mise run <task>` ONLY. Direct `uv/pnpm/pytest` = FATAL.
+- **0 SECRETS**: NO `.env`. `fnox` ONLY. Secret blast radius contained to `fnox exec -- mise run <task>`.
+- **CI PARITY**: CI strictly runs `mise run verify`. No bespoke workflows.
 
-## MEMORY HIERARCHY
-- `@.codex/rules/toolchain.md` (DAG, Deps, Formatting)
-- `@.codex/rules/backend.md` (Architecture, FastAPI, Infra)
-- `@.codex/rules/testing.md` (Determinism, DB, Contract Fuzzing)
+## 2. ABI & CONTRACTS
+- **CONTRACT = SOT**: OpenAPI snapshot committed. CI drift = FATAL.
+- **FUZZ PROOF**: `schemathesis` enforces 100% contract compliance. 500s are bugs. 400/422/201 must be explicitly documented.
+- **SDK COMMITTED**: `@kairosweave/sdk` output is version-controlled. `sdk:drift` checks hash idempotence.
+
+## 3. STATE & DATA
+- **APPEND-ONLY**: Event clock center. Merge = redirect, no deletion. Duplicate ingest = `ON CONFLICT DO NOTHING`.
+- **JSONB MANDATE**: All flexible schemas (`meta`, `props`, `payload`) MUST use `JSONB` to enable `pgvector` and GIN indices.
+- **INFRA ISOLATION**: `pgvector`, MinIO, Temporal via `docker compose`. Ephemeral `testcontainers` for tests.
+
+## 4. CODEX HIERARCHY
+- `@.codex/rules/toolchain.md` (DAG, Formatting, TS/Python)
+- `@.codex/rules/backend.md` (Architecture, API/Domain/Infra SoC)
+- `@.codex/rules/testing.md` (Isolation, Fuzzing, Determinism)

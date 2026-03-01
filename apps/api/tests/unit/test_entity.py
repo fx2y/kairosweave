@@ -42,10 +42,9 @@ def test_all_allowed_types_parse(t: str) -> None:
     assert e.type == t
 
 
-def test_context_subpath_valid() -> None:
-    """https://schema.org/Person is also valid (prefix match)."""
-    e = EntityIn.model_validate({"@context": "https://schema.org/Person", "@type": "Person"})
-    assert e.context.startswith("https://schema.org")
+def test_context_subpath_rejected() -> None:
+    with pytest.raises(ValidationError, match="@context"):
+        EntityIn.model_validate({"@context": "https://schema.org/Person", "@type": "Person"})
 
 
 # ---------------------------------------------------------------------------

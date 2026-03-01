@@ -2,6 +2,8 @@ import { Configuration, EntityApi, SystemApi } from "@kairosweave/sdk";
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
+export const dynamic = "force-dynamic";
+
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
 async function getHealth() {

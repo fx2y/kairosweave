@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any, cast
+
 from fastapi import APIRouter, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.openapi.utils import get_openapi
@@ -12,6 +14,95 @@ from kairosweave.api.schemas import Problem
 from kairosweave.config import Settings
 from kairosweave.infra.blob import BlobStore, MinioAdapter
 from kairosweave.infra.db import SessionFactory, build_engine, build_session_factory
+
+
+def _problem_response(problem_ref: dict[str, str], description: str) -> dict[str, object]:
+    return {
+        "description": description,
+        "content": {"application/json": {"schema": problem_ref}},
+    }
+
+
+def _normalize_error_responses(schema: dict[str, object], problem_ref: dict[str, str]) -> None:
+    paths = cast(dict[str, Any], schema.get("paths", {}))
+    for path_item in paths.values():
+        if not isinstance(path_item, dict):
+            continue
+        for operation in path_item.values():
+            if not isinstance(operation, dict):
+                continue
+            responses = operation.get("responses", {})
+            if not isinstance(responses, dict):
+                continue
+            for status, response in list(responses.items()):
+                if not isinstance(status, str) or not status[:1].isdigit():
+                    continue
+                if int(status) < 400 or not isinstance(response, dict):
+                    continue
+                description = response.get("description", "Error")
+                if status == "422" or "content" not in response:
+                    responses[status] = _problem_response(problem_ref, str(description))
+
+
+def _wire_follow_up_links(schema: dict[str, object]) -> None:
+    paths = cast(dict[str, Any], schema.get("paths", {}))
+    path_links = (
+        (
+            "/api/v1/content",
+            "post",
+            "get_content_api_v1_content__content_id__get",
+            "content_id",
+            "fetchContentById",
+        ),
+        (
+            "/api/v1/entity",
+            "post",
+            "get_entity_api_v1_entity__entity_id__get",
+            "entity_id",
+            "fetchEntityById",
+        ),
+    )
+    for path, method, operation_id, param_name, link_name in path_links:
+        responses = paths.get(path, {}).get(method, {}).get("responses", {})
+        if not isinstance(responses, dict):
+            continue
+        for status in ("200", "201"):
+            response = responses.get(status)
+            if not isinstance(response, dict):
+                continue
+            links = response.setdefault("links", {})
+            if not isinstance(links, dict):
+                continue
+            links[link_name] = {
+                "operationId": operation_id,
+                "parameters": {param_name: "$response.body#/id"},
+                "description": f"Follow the returned {param_name} into the canonical GET route.",
+            }
+
+
+def _tighten_uuid_path_params(schema: dict[str, object]) -> None:
+    paths = cast(dict[str, Any], schema.get("paths", {}))
+    uuid_pattern = "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    for path, method, param_name in (
+        ("/api/v1/content/{content_id}", "get", "content_id"),
+        ("/api/v1/entity/{entity_id}", "get", "entity_id"),
+    ):
+        operation = paths.get(path, {}).get(method, {})
+        if not isinstance(operation, dict):
+            continue
+        parameters = operation.get("parameters", [])
+        if not isinstance(parameters, list):
+            continue
+        for parameter in parameters:
+            if not isinstance(parameter, dict) or parameter.get("name") != param_name:
+                continue
+            param_schema = parameter.get("schema", {})
+            if not isinstance(param_schema, dict):
+                continue
+            param_schema["type"] = "string"
+            param_schema["format"] = "uuid"
+            param_schema["pattern"] = uuid_pattern
+            param_schema["examples"] = ["00000000-0000-0000-0000-000000000000"]
 
 
 def create_app(
@@ -53,15 +144,7 @@ def create_app(
         schemas = components.setdefault("schemas", {})
         schemas["Problem"] = Problem.model_json_schema()
         problem_ref = {"$ref": "#/components/schemas/Problem"}
-        for path_item in schema.get("paths", {}).values():
-            for operation in path_item.values():
-                if isinstance(operation, dict):
-                    resp = operation.get("responses", {})
-                    if "422" in resp:
-                        resp["422"] = {
-                            "description": "Unprocessable Entity",
-                            "content": {"application/json": {"schema": problem_ref}},
-                        }
+        _normalize_error_responses(schema, problem_ref)
         schemas.pop("HTTPValidationError", None)
         schemas.pop("ValidationError", None)
         # Add minLength:1 on file field so schemathesis won't fuzz empty bytes
@@ -96,7 +179,7 @@ def create_app(
         entity_in = schemas.get("EntityIn", {})
         entity_props = entity_in.get("properties", {})
         if "@context" in entity_props:
-            entity_props["@context"].update({"minLength": 1, "pattern": "^https://schema\\.org"})
+            entity_props["@context"].update({"minLength": 1, "pattern": "^https://schema\\.org$"})
         if "@type" in entity_props:
             from kairosweave.api.schemas import ALLOWED_SCHEMA_ORG_TYPES
 
@@ -107,6 +190,8 @@ def create_app(
         )
         if "201" in entity_post_resp and "content" not in entity_post_resp["201"]:
             entity_post_resp["201"]["content"] = entity_post_resp.get("200", {}).get("content", {})
+        _wire_follow_up_links(schema)
+        _tighten_uuid_path_params(schema)
         app.openapi_schema = schema
         return app.openapi_schema
 

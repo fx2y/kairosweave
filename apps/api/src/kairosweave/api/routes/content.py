@@ -10,11 +10,11 @@ import json
 import logging
 import re
 from typing import Annotated, Any, cast
-from uuid import UUID
 
 from botocore.exceptions import BotoCoreError, ClientError
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Response
 from kairosweave.api.deps import get_content_service, get_session
+from kairosweave.api.routes._ids import parse_uuid_or_404
 from kairosweave.api.schemas import ContentIngestResponse, ContentResponse
 from kairosweave.services.content import ContentIngestService
 from sqlalchemy.exc import SQLAlchemyError
@@ -135,11 +135,11 @@ async def ingest_content(
     responses={404: {"description": "Content not found"}},
 )
 def get_content(
-    content_id: UUID,
+    content_id: str,
     service: ContentIngestService = Depends(get_content_service),
 ) -> ContentResponse:
     """Retrieve content metadata + presigned blob URL."""
-    record = service.get_by_id(content_id)
+    record = service.get_by_id(parse_uuid_or_404(content_id, "content not found"))
     if record is None:
         raise HTTPException(status_code=404, detail="content not found")
     url = service.get_url(record.s3_key)

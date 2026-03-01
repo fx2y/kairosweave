@@ -53,3 +53,37 @@ def test_data_routes_prefixed_v1(shell_app) -> None:
     data_paths = {p for p in paths if p not in allowed_roots and p}
     non_v1 = {p for p in data_paths if not p.startswith("/api/v1")}
     assert not non_v1, f"Non-versioned data paths: {non_v1}"
+
+
+def test_openapi_error_responses_use_problem_schema(shell_app) -> None:
+    spec = shell_app.openapi()
+    content_get = spec["paths"]["/api/v1/content/{content_id}"]["get"]["responses"]
+    entity_get = spec["paths"]["/api/v1/entity/{entity_id}"]["get"]["responses"]
+
+    assert content_get["404"]["content"]["application/json"]["schema"]["$ref"].endswith("/Problem")
+    assert entity_get["404"]["content"]["application/json"]["schema"]["$ref"].endswith("/Problem")
+
+
+def test_openapi_post_routes_link_to_follow_up_gets(shell_app) -> None:
+    spec = shell_app.openapi()
+    content_post = spec["paths"]["/api/v1/content"]["post"]["responses"]
+    entity_post = spec["paths"]["/api/v1/entity"]["post"]["responses"]
+
+    for status in ("200", "201"):
+        assert (
+            content_post[status]["links"]["fetchContentById"]["parameters"]["content_id"]
+            == "$response.body#/id"
+        )
+        assert (
+            entity_post[status]["links"]["fetchEntityById"]["parameters"]["entity_id"]
+            == "$response.body#/id"
+        )
+
+
+def test_openapi_by_id_params_are_tight_uuid_patterns(shell_app) -> None:
+    spec = shell_app.openapi()
+    content_param = spec["paths"]["/api/v1/content/{content_id}"]["get"]["parameters"][0]["schema"]
+    entity_param = spec["paths"]["/api/v1/entity/{entity_id}"]["get"]["parameters"][0]["schema"]
+
+    assert content_param["pattern"].startswith("^[0-9a-fA-F]")
+    assert entity_param["pattern"] == content_param["pattern"]

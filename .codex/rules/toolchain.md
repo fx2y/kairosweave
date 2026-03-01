@@ -4,10 +4,10 @@ paths: ["**/*"]
 ---
 # TOOLCHAIN & VERIFY DAG
 
-- **DAG Caching**: ALWAYS define `sources` / `outputs.auto=true` in `mise.toml`. Reruns MUST skip clean subgraphs.
-- **Parallel Safety**: Optimize concurrency (`MISE_JOBS`). Isolate networked tests via port partitioning (`API_PORT=8001..8005`).
-- **Preflight Guards**: `mise run doctor` strictly gates `mise run up` to verify toolchain + docker daemon before execution.
-- **Python (uv+ruff)**:
-  - Enforce `ruff format . && ruff check --fix .`.
-  - `pyright` scope strictly limited to `src/` (ignore `tests/` for speed/signal). Tests validated by runtime + ruff.
-- **TS (pnpm+biome)**: Single-command hygiene via `biome check --write .`.
+- **SPEED DOCTRINE**: Sub-second dev loops. `uv+ruff` for Python. `pnpm+biome` for TS. Slow tools BANNED.
+- **DAG CACHING**: Explicit `sources` / `outputs.auto=true` in `mise.toml`. Reruns skip clean subgraphs.
+- **PARALLEL VERIFY**: Isolate networked tests (e.g. `API_PORT=8001..8005`). Maximize `MISE_JOBS`.
+- **PYTHON STATIC**: `ruff format . && ruff check --fix .`. `pyright` strictly scoped to `src/` (ignore `tests/` for speed).
+- **TS STATIC**: `biome check --write .`. `tsBuildInfoFile` strictly in `.cache/` (never tracked). No network-coupled build steps (e.g., `next/font/google` BANNED, use CSS vars).
+- **GENERATED CODE**: `openapi:gen` & `sdk:gen` output MUST be formatted (`jq -S`, `biome`). Check idempotence via hashes, not `git diff` on dirty trees.
+- **PREFLIGHT**: `mise run doctor` strictly gates execution.
