@@ -92,7 +92,7 @@ class FactRepository:
         content_id: UUID | None,
         span: dict[str, Any],
         strength: float = 1.0,
-    ) -> FactEvidenceRecord:
+    ) -> None:
         """Insert evidence span; ON CONFLICT DO NOTHING (idempotent, append-only)."""
         self._session.execute(
             text(
@@ -107,13 +107,6 @@ class FactRepository:
                 "strength": strength,
             },
         )
-        return self._session.scalars(
-            select(FactEvidenceRecord).where(
-                FactEvidenceRecord.fact_id == fact_id,
-                FactEvidenceRecord.content_id == content_id,
-                FactEvidenceRecord.span == span,
-            )
-        ).one()
 
     def insert_rel(
         self,

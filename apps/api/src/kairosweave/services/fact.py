@@ -76,12 +76,16 @@ class FactIngestService:
         )
 
         if created:
-            for span in payload.evidence_spans:
-                self._facts.insert_evidence(
-                    fact_id=record.id,
-                    content_id=content_id,
-                    span=span,
-                )
+            if content_id is not None:
+                # N322: only insert evidence when content_id is known; validate span offsets
+                for span in payload.evidence_spans:
+                    if not isinstance(span, dict) or "start" not in span or "end" not in span:
+                        continue  # skip malformed spans missing required offset fields
+                    self._facts.insert_evidence(
+                        fact_id=record.id,
+                        content_id=content_id,
+                        span=span,
+                    )
 
         return record, created
 

@@ -5,17 +5,20 @@ from typing import cast
 
 from fastapi import Depends, Request
 from kairosweave.config import Settings
+from kairosweave.domain.fact import NoopFactExtractor
 from kairosweave.infra.blob import BlobStore
 from kairosweave.infra.db import (
     ContentRepository,
     EntityRepository,
     EventRepository,
+    FactRepository,
     MentionRepository,
     SessionFactory,
 )
 from kairosweave.services.content import ContentIngestService
 from kairosweave.services.entity import EntityCommandService
 from kairosweave.services.events import EventService
+from kairosweave.services.fact import FactIngestService
 from kairosweave.services.mention import MentionService
 from sqlalchemy.orm import Session
 
@@ -53,6 +56,11 @@ def get_content_service(
             entity_repo=EntityRepository(session),
             event_repo=EventRepository(session),
             fuzzy_threshold=settings.entity_fuzzy_threshold,
+        ),
+        fact_extractor=NoopFactExtractor(),
+        fact_service=FactIngestService(
+            fact_repo=FactRepository(session),
+            event_repo=EventRepository(session),
         ),
     )
 

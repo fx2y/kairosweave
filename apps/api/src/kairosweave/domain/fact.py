@@ -56,6 +56,18 @@ class FactExtractionProtocol(Protocol):
         ...
 
 
+class NoopFactExtractor:
+    """Baseline no-op adapter for local/test runs without LLM (N321/D29 pattern).
+
+    Complies with FactExtractionProtocol; always returns [].
+    Replace with real LLM adapter for production extraction.
+    """
+
+    def extract(self, prompt: str) -> list[FactPayload]:  # noqa: ARG002
+        """Return empty list; complies with FactExtractionProtocol."""
+        return []
+
+
 def validate_raw(raw: str) -> FactPayload:
     """Parse + validate raw LLM JSON output → FactPayload (N311).
 

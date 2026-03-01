@@ -5,6 +5,7 @@ from __future__ import annotations
 from hashlib import sha256
 from uuid import UUID
 
+from kairosweave.domain.fact import FactExtractionProtocol
 from kairosweave.infra.blob import BlobStore
 from kairosweave.infra.db.models import ContentRecord
 from kairosweave.infra.db.repositories.content import ContentRepository
@@ -22,11 +23,15 @@ class ContentIngestService:
         event_repo: EventRepository,
         blob_store: BlobStore,
         mention_service: MentionService | None = None,
+        fact_extractor: FactExtractionProtocol | None = None,
+        fact_service: object | None = None,  # FactIngestService; avoid circular import
     ) -> None:
         self._content = content_repo
         self._events = event_repo
         self._blobs = blob_store
         self._mentions = mention_service
+        self._fact_extractor = fact_extractor
+        self._fact_service = fact_service
 
     def ingest(
         self,
@@ -63,6 +68,7 @@ class ContentIngestService:
                 self._events,
             )
             self._extract_mentions(record.id, data, media_type)
+            self._extract_facts(record.id, data, media_type)
         return record, created
 
     def get_url(self, s3_key: str) -> str:
@@ -82,3 +88,34 @@ class ContentIngestService:
         if not text.strip():
             return
         self._mentions.extract_and_persist(content_id, text)
+
+    def _extract_facts(self, content_id: UUID, data: bytes, media_type: str) -> None:
+        """Run fact extraction for UTF-8 text payloads (N321).
+
+        Uses content_id as source_run_id → idempotent: same content never re-extracts.
+        Catches extractor errors and emits fact.extraction_failed receipt (N314).
+        """
+        if self._fact_extractor is None or self._fact_service is None:
+            return
+        if not media_type.startswith("text/"):
+            return
+        try:
+            text = data.decode("utf-8")
+        except UnicodeDecodeError:
+            return
+        if not text.strip():
+            return
+        try:
+            payloads = self._fact_extractor.extract(text)
+        except Exception as exc:
+            self._fact_service.emit_failure(  # type: ignore[union-attr]
+                source_run_id=content_id,
+                error=exc,
+                raw=text,
+                attempt=1,
+            )
+            return
+        for payload in payloads:
+            self._fact_service.ingest(  # type: ignore[union-attr]
+                payload, source_run_id=content_id, content_id=content_id
+            )
