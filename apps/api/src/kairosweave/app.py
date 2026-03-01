@@ -6,6 +6,7 @@ from fastapi.openapi.utils import get_openapi
 from fastapi.responses import JSONResponse
 
 from kairosweave.api.routes import content as content_routes
+from kairosweave.api.routes import entity as entity_routes
 from kairosweave.api.routes import events, health
 from kairosweave.api.schemas import Problem
 from kairosweave.config import Settings
@@ -88,6 +89,30 @@ def create_app(
             props.pop("meta", None)
             props.pop("media_type", None)
             props.pop("uri", None)
+        # N411 / D23: constrain EntityIn @context/@type in schema so schemathesis
+        # doesn't fuzz invalid values causing high-noise negative_data_rejection.
+        entity_in = schemas.get("EntityIn", {})
+        entity_props = entity_in.get("properties", {})
+        if "@context" in entity_props:
+            entity_props["@context"].update({"minLength": 1, "pattern": "^https://schema\\.org"})
+        if "@type" in entity_props:
+            from kairosweave.api.schemas import ALLOWED_SCHEMA_ORG_TYPES
+
+            entity_props["@type"].update({"enum": sorted(ALLOWED_SCHEMA_ORG_TYPES)})
+        # Constrain props to simple string values so schemathesis doesn't generate
+        # complex nested structures with null bytes / lone surrogates (D23 pattern).
+        if "props" in entity_props:
+            entity_props["props"] = {
+                "additionalProperties": {"type": "string", "maxLength": 1024},
+                "title": "Props",
+                "type": "object",
+            }
+        # Ensure entity POST 201 response has the same schema as 200
+        entity_post_resp = (
+            schema.get("paths", {}).get("/api/v1/entity", {}).get("post", {}).get("responses", {})
+        )
+        if "201" in entity_post_resp and "content" not in entity_post_resp["201"]:
+            entity_post_resp["201"]["content"] = entity_post_resp.get("200", {}).get("content", {})
         app.openapi_schema = schema
         return app.openapi_schema
 
@@ -100,6 +125,7 @@ def create_app(
     api = APIRouter(prefix="/api/v1")
     api.include_router(events.router)
     api.include_router(content_routes.router)
+    api.include_router(entity_routes.router)
     app.include_router(api)
 
     # Problem shape for all 4xx/5xx – single error contract (TK02)

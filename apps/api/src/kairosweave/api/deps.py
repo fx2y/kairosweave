@@ -6,8 +6,14 @@ from typing import cast
 from fastapi import Depends, Request
 from kairosweave.config import Settings
 from kairosweave.infra.blob import BlobStore
-from kairosweave.infra.db import ContentRepository, EventRepository, SessionFactory
+from kairosweave.infra.db import (
+    ContentRepository,
+    EntityRepository,
+    EventRepository,
+    SessionFactory,
+)
 from kairosweave.services.content import ContentIngestService
+from kairosweave.services.entity import EntityCommandService
 from kairosweave.services.events import EventService
 from sqlalchemy.orm import Session
 
@@ -38,4 +44,16 @@ def get_content_service(
         content_repo=ContentRepository(session),
         event_repo=EventRepository(session),
         blob_store=blob_store,
+    )
+
+
+def get_entity_service(
+    request: Request,
+    session: Session = Depends(get_session),
+) -> EntityCommandService:
+    settings = cast(Settings, request.app.state.settings)
+    return EntityCommandService(
+        entity_repo=EntityRepository(session),
+        event_repo=EventRepository(session),
+        fuzzy_threshold=settings.entity_fuzzy_threshold,
     )

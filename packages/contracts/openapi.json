@@ -144,6 +144,190 @@
         "title": "ContentResponse",
         "type": "object"
       },
+      "EntityCreateResponse": {
+        "description": "Returned by POST /api/v1/entity; created=True on first creation.",
+        "properties": {
+          "canonical_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Canonical Key"
+          },
+          "context": {
+            "title": "Context",
+            "type": "string"
+          },
+          "created": {
+            "title": "Created",
+            "type": "boolean"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "props": {
+            "additionalProperties": true,
+            "title": "Props",
+            "type": "object"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "context",
+          "type",
+          "canonical_key",
+          "props",
+          "created",
+          "created_at"
+        ],
+        "title": "EntityCreateResponse",
+        "type": "object"
+      },
+      "EntityIn": {
+        "description": "Schema.org-constrained entity create/resolve request (ST09).",
+        "properties": {
+          "@context": {
+            "minLength": 1,
+            "pattern": "^https://schema\\.org",
+            "title": "@Context",
+            "type": "string"
+          },
+          "@type": {
+            "enum": [
+              "Article",
+              "CreativeWork",
+              "Event",
+              "LocalBusiness",
+              "Organization",
+              "Person",
+              "Place",
+              "Product",
+              "SoftwareApplication",
+              "WebPage"
+            ],
+            "title": "@Type",
+            "type": "string"
+          },
+          "props": {
+            "additionalProperties": {
+              "maxLength": 1024,
+              "type": "string"
+            },
+            "title": "Props",
+            "type": "object"
+          }
+        },
+        "required": [
+          "@context",
+          "@type"
+        ],
+        "title": "EntityIn",
+        "type": "object"
+      },
+      "EntityOut": {
+        "description": "Canonical entity response (GET /api/v1/entity/{id}).",
+        "properties": {
+          "canonical_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Canonical Key"
+          },
+          "context": {
+            "title": "Context",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "props": {
+            "additionalProperties": true,
+            "title": "Props",
+            "type": "object"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "context",
+          "type",
+          "canonical_key",
+          "props",
+          "created_at"
+        ],
+        "title": "EntityOut",
+        "type": "object"
+      },
+      "EntitySearchItem": {
+        "properties": {
+          "alias": {
+            "title": "Alias",
+            "type": "string"
+          },
+          "entity_id": {
+            "format": "uuid",
+            "title": "Entity Id",
+            "type": "string"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          }
+        },
+        "required": [
+          "entity_id",
+          "alias",
+          "score"
+        ],
+        "title": "EntitySearchItem",
+        "type": "object"
+      },
+      "EntitySearchResponse": {
+        "properties": {
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/EntitySearchItem"
+            },
+            "title": "Results",
+            "type": "array"
+          }
+        },
+        "required": [
+          "results"
+        ],
+        "title": "EntitySearchResponse",
+        "type": "object"
+      },
       "EventCreate": {
         "properties": {
           "kind": {
@@ -380,6 +564,151 @@
         "summary": "Get Content",
         "tags": [
           "content"
+        ]
+      }
+    },
+    "/api/v1/entity": {
+      "post": {
+        "description": "Create or resolve a Schema.org entity.\n\nResolver pipeline (TK10): canonical-key exact → alias exact → trigram fuzzy → create.\nReturns 201 on creation, 200 on resolution; id is stable.",
+        "operationId": "create_or_resolve_entity_api_v1_entity_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EntityIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityCreateResponse"
+                }
+              }
+            },
+            "description": "Entity already resolved – idempotent no-op"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityCreateResponse"
+                }
+              }
+            },
+            "description": "Entity created"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Create Or Resolve Entity",
+        "tags": [
+          "entity"
+        ]
+      }
+    },
+    "/api/v1/entity/search": {
+      "get": {
+        "description": "Trigram similarity search over entity aliases.\n\nReturns score desc, entity_id asc for deterministic ordering (TK12).",
+        "operationId": "search_entities_api_v1_entity_search_get",
+        "parameters": [
+          {
+            "description": "Fuzzy alias search query",
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "schema": {
+              "description": "Fuzzy alias search query",
+              "minLength": 1,
+              "title": "Q",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntitySearchResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Search Entities",
+        "tags": [
+          "entity"
+        ]
+      }
+    },
+    "/api/v1/entity/{entity_id}": {
+      "get": {
+        "description": "Fetch canonical entity, following redirects (TK11).",
+        "operationId": "get_entity_api_v1_entity__entity_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entity_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Entity Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Entity not found or redirect target missing"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Get Entity",
+        "tags": [
+          "entity"
         ]
       }
     },

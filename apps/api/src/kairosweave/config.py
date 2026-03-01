@@ -14,6 +14,7 @@ class Settings:
     minio_root_user: str
     minio_root_password: str
     minio_bucket: str
+    entity_fuzzy_threshold: float = 0.3
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -28,4 +29,5 @@ class Settings:
             minio_root_user=os.getenv("MINIO_ROOT_USER", "minioadmin"),
             minio_root_password=os.getenv("MINIO_ROOT_PASSWORD", "minioadmin"),
             minio_bucket=os.getenv("MINIO_BUCKET", "kairosweave"),
+            entity_fuzzy_threshold=float(os.getenv("ENTITY_FUZZY_THRESHOLD", "0.3")),
         )
