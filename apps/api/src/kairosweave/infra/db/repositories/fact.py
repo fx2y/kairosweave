@@ -57,7 +57,7 @@ class FactRepository:
                 WITH ins AS (
                     INSERT INTO fact(assertion, norm_hash, status, valid_range,
                                     source_run_id, confidence, entity_ids)
-                    VALUES (:assertion, :norm_hash, :status::fact_status,
+                    VALUES (:assertion, :norm_hash, CAST(:status AS fact_status),
                             {range_expr}, :source_run_id, :confidence, {eids_sql})
                     ON CONFLICT (source_run_id, norm_hash) DO NOTHING
                     RETURNING id, TRUE AS created
@@ -154,12 +154,13 @@ class FactRepository:
         return self._session.get(FactRecord, fact_id)
 
     def list_as_of(self, ts: datetime) -> list[FactRecord]:
-        """Return facts whose valid_range @> ts (world-time point query, N2221)."""
+        """Return facts whose valid_range @> ts; ordered by created_at, id (deterministic)."""
         return list(
             self._session.scalars(
                 select(FactRecord)
                 .where(text("valid_range @> CAST(:ts AS timestamptz)"))
                 .params(ts=ts.isoformat())
+                .order_by(FactRecord.created_at, FactRecord.id)
             ).all()
         )
 

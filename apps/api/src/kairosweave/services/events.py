@@ -5,21 +5,8 @@ from datetime import UTC, datetime
 
 from kairosweave.domain.clock import EventClock
 from kairosweave.domain.events import DomainEvent
+from kairosweave.domain.sanitize import sanitize_json
 from kairosweave.infra.db import EventRepository, PersistedEvent
-
-
-def _sanitize_json(value: object) -> object:
-    """Strip NULL bytes and invalid surrogate code points from JSON-like payloads."""
-    if isinstance(value, dict):
-        return {
-            (_sanitize_json(k) if isinstance(k, str) else k): _sanitize_json(v)
-            for k, v in value.items()
-        }
-    if isinstance(value, list):
-        return [_sanitize_json(v) for v in value]
-    if isinstance(value, str):
-        return value.replace("\x00", "").encode("utf-8", "ignore").decode("utf-8")
-    return value
 
 
 class EventService:
@@ -29,7 +16,7 @@ class EventService:
         self._repo = repo
 
     def append(self, stream: str, kind: str, payload: dict) -> PersistedEvent:  # type: ignore[type-arg]
-        safe_payload: dict = _sanitize_json(payload)  # type: ignore[assignment]
+        safe_payload: dict = sanitize_json(payload)  # type: ignore[assignment]
         event = DomainEvent(
             stream=stream,
             kind=kind,

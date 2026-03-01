@@ -43,7 +43,7 @@ def upgrade() -> None:
         sa.Column("norm_hash", sa.LargeBinary(), nullable=False),
         sa.Column(
             "status",
-            sa.Enum(
+            postgresql.ENUM(
                 "canonical",
                 "superseded",
                 "corroborated",
