@@ -19,65 +19,69 @@ import { mapValues } from '../runtime';
  * @interface EntitySearchItem
  */
 export interface EntitySearchItem {
-    /**
-     *
-     * @type {string}
-     * @memberof EntitySearchItem
-     */
-    alias: string;
-    /**
-     *
-     * @type {string}
-     * @memberof EntitySearchItem
-     */
-    entityId: string;
-    /**
-     *
-     * @type {number}
-     * @memberof EntitySearchItem
-     */
-    score: number;
+  /**
+   *
+   * @type {string}
+   * @memberof EntitySearchItem
+   */
+  alias: string;
+  /**
+   *
+   * @type {string}
+   * @memberof EntitySearchItem
+   */
+  entityId: string;
+  /**
+   *
+   * @type {number}
+   * @memberof EntitySearchItem
+   */
+  score: number;
 }
 
 /**
  * Check if a given object implements the EntitySearchItem interface.
  */
 export function instanceOfEntitySearchItem(value: object): value is EntitySearchItem {
-    if (!('alias' in value) || value['alias'] === undefined) return false;
-    if (!('entityId' in value) || value['entityId'] === undefined) return false;
-    if (!('score' in value) || value['score'] === undefined) return false;
-    return true;
+  if (!('alias' in value) || value['alias'] === undefined) return false;
+  if (!('entityId' in value) || value['entityId'] === undefined) return false;
+  if (!('score' in value) || value['score'] === undefined) return false;
+  return true;
 }
 
 export function EntitySearchItemFromJSON(json: any): EntitySearchItem {
-    return EntitySearchItemFromJSONTyped(json, false);
+  return EntitySearchItemFromJSONTyped(json, false);
 }
 
-export function EntitySearchItemFromJSONTyped(json: any, ignoreDiscriminator: boolean): EntitySearchItem {
-    if (json == null) {
-        return json;
-    }
-    return {
-
-        'alias': json['alias'],
-        'entityId': json['entity_id'],
-        'score': json['score'],
-    };
+export function EntitySearchItemFromJSONTyped(
+  json: any,
+  ignoreDiscriminator: boolean,
+): EntitySearchItem {
+  if (json == null) {
+    return json;
+  }
+  return {
+    alias: json['alias'],
+    entityId: json['entity_id'],
+    score: json['score'],
+  };
 }
 
 export function EntitySearchItemToJSON(json: any): EntitySearchItem {
-    return EntitySearchItemToJSONTyped(json, false);
+  return EntitySearchItemToJSONTyped(json, false);
 }
 
-export function EntitySearchItemToJSONTyped(value?: EntitySearchItem | null, ignoreDiscriminator: boolean = false): any {
-    if (value == null) {
-        return value;
-    }
+export function EntitySearchItemToJSONTyped(
+  value?: EntitySearchItem | null,
+  ignoreDiscriminator: boolean = false,
+): any {
+  if (value == null) {
+    return value;
+  }
 
-    return {
-
-        'alias': value['alias'],
-        'entity_id': value['entityId'],
-        'score': value['score'],
-    };
+  return {
+    alias: value['alias'],
+    entity_id: value['entityId'],
+    score: value['score'],
+  };
 }

@@ -9,7 +9,6 @@ from uuid import UUID
 from kairosweave.infra.db.base import Base
 from sqlalchemy import (
     BIGINT,
-    JSON,
     TEXT,
     DateTime,
     Float,
@@ -33,7 +32,7 @@ class EventRecord(Base):
     id: Mapped[int] = mapped_column(BIGINT, primary_key=True, autoincrement=True)
     stream: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
     kind: Mapped[str] = mapped_column(String(128), nullable=False)
-    payload: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False

@@ -19,65 +19,69 @@ import { mapValues } from '../runtime';
  * @interface ContentIngestResponse
  */
 export interface ContentIngestResponse {
-    /**
-     *
-     * @type {boolean}
-     * @memberof ContentIngestResponse
-     */
-    created: boolean;
-    /**
-     *
-     * @type {string}
-     * @memberof ContentIngestResponse
-     */
-    id: string;
-    /**
-     *
-     * @type {string}
-     * @memberof ContentIngestResponse
-     */
-    sha256: string;
+  /**
+   *
+   * @type {boolean}
+   * @memberof ContentIngestResponse
+   */
+  created: boolean;
+  /**
+   *
+   * @type {string}
+   * @memberof ContentIngestResponse
+   */
+  id: string;
+  /**
+   *
+   * @type {string}
+   * @memberof ContentIngestResponse
+   */
+  sha256: string;
 }
 
 /**
  * Check if a given object implements the ContentIngestResponse interface.
  */
 export function instanceOfContentIngestResponse(value: object): value is ContentIngestResponse {
-    if (!('created' in value) || value['created'] === undefined) return false;
-    if (!('id' in value) || value['id'] === undefined) return false;
-    if (!('sha256' in value) || value['sha256'] === undefined) return false;
-    return true;
+  if (!('created' in value) || value['created'] === undefined) return false;
+  if (!('id' in value) || value['id'] === undefined) return false;
+  if (!('sha256' in value) || value['sha256'] === undefined) return false;
+  return true;
 }
 
 export function ContentIngestResponseFromJSON(json: any): ContentIngestResponse {
-    return ContentIngestResponseFromJSONTyped(json, false);
+  return ContentIngestResponseFromJSONTyped(json, false);
 }
 
-export function ContentIngestResponseFromJSONTyped(json: any, ignoreDiscriminator: boolean): ContentIngestResponse {
-    if (json == null) {
-        return json;
-    }
-    return {
-
-        'created': json['created'],
-        'id': json['id'],
-        'sha256': json['sha256'],
-    };
+export function ContentIngestResponseFromJSONTyped(
+  json: any,
+  ignoreDiscriminator: boolean,
+): ContentIngestResponse {
+  if (json == null) {
+    return json;
+  }
+  return {
+    created: json['created'],
+    id: json['id'],
+    sha256: json['sha256'],
+  };
 }
 
 export function ContentIngestResponseToJSON(json: any): ContentIngestResponse {
-    return ContentIngestResponseToJSONTyped(json, false);
+  return ContentIngestResponseToJSONTyped(json, false);
 }
 
-export function ContentIngestResponseToJSONTyped(value?: ContentIngestResponse | null, ignoreDiscriminator: boolean = false): any {
-    if (value == null) {
-        return value;
-    }
+export function ContentIngestResponseToJSONTyped(
+  value?: ContentIngestResponse | null,
+  ignoreDiscriminator: boolean = false,
+): any {
+  if (value == null) {
+    return value;
+  }
 
-    return {
-
-        'created': value['created'],
-        'id': value['id'],
-        'sha256': value['sha256'],
-    };
+  return {
+    created: value['created'],
+    id: value['id'],
+    sha256: value['sha256'],
+  };
 }

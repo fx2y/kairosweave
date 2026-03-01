@@ -12,81 +12,90 @@
  * Do not edit the class manually.
  */
 
-
 import * as runtime from '../runtime';
-import type {
-  ReadyzResponse,
-} from '../models/index';
+import type { HealthzResponse, ReadyzResponse } from '../models/index';
 import {
-    ReadyzResponseFromJSON,
-    ReadyzResponseToJSON,
+  HealthzResponseFromJSON,
+  HealthzResponseToJSON,
+  ReadyzResponseFromJSON,
+  ReadyzResponseToJSON,
 } from '../models/index';
 
 /**
  *
  */
 export class SystemApi extends runtime.BaseAPI {
+  /**
+   * Liveness probe – no external deps.
+   * Healthz
+   */
+  async healthzHealthzGetRaw(
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<runtime.ApiResponse<HealthzResponse>> {
+    const queryParameters: any = {};
 
-    /**
-     * Liveness probe – no external deps.
-     * Healthz
-     */
-    async healthzHealthzGetRaw(initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<{ [key: string]: any; }>> {
-        const queryParameters: any = {};
+    const headerParameters: runtime.HTTPHeaders = {};
 
-        const headerParameters: runtime.HTTPHeaders = {};
+    let urlPath = `/healthz`;
 
+    const response = await this.request(
+      {
+        path: urlPath,
+        method: 'GET',
+        headers: headerParameters,
+        query: queryParameters,
+      },
+      initOverrides,
+    );
 
-        let urlPath = `/healthz`;
+    return new runtime.JSONApiResponse(response, (jsonValue) => HealthzResponseFromJSON(jsonValue));
+  }
 
-        const response = await this.request({
-            path: urlPath,
-            method: 'GET',
-            headers: headerParameters,
-            query: queryParameters,
-        }, initOverrides);
+  /**
+   * Liveness probe – no external deps.
+   * Healthz
+   */
+  async healthzHealthzGet(
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<HealthzResponse> {
+    const response = await this.healthzHealthzGetRaw(initOverrides);
+    return await response.value();
+  }
 
-        return new runtime.JSONApiResponse<any>(response);
-    }
+  /**
+   * Readiness probe – checks DB and MinIO.
+   * Readyz
+   */
+  async readyzReadyzGetRaw(
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<runtime.ApiResponse<ReadyzResponse>> {
+    const queryParameters: any = {};
 
-    /**
-     * Liveness probe – no external deps.
-     * Healthz
-     */
-    async healthzHealthzGet(initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<{ [key: string]: any; }> {
-        const response = await this.healthzHealthzGetRaw(initOverrides);
-        return await response.value();
-    }
+    const headerParameters: runtime.HTTPHeaders = {};
 
-    /**
-     * Readiness probe – checks DB and MinIO.
-     * Readyz
-     */
-    async readyzReadyzGetRaw(initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<ReadyzResponse>> {
-        const queryParameters: any = {};
+    let urlPath = `/readyz`;
 
-        const headerParameters: runtime.HTTPHeaders = {};
+    const response = await this.request(
+      {
+        path: urlPath,
+        method: 'GET',
+        headers: headerParameters,
+        query: queryParameters,
+      },
+      initOverrides,
+    );
 
+    return new runtime.JSONApiResponse(response, (jsonValue) => ReadyzResponseFromJSON(jsonValue));
+  }
 
-        let urlPath = `/readyz`;
-
-        const response = await this.request({
-            path: urlPath,
-            method: 'GET',
-            headers: headerParameters,
-            query: queryParameters,
-        }, initOverrides);
-
-        return new runtime.JSONApiResponse(response, (jsonValue) => ReadyzResponseFromJSON(jsonValue));
-    }
-
-    /**
-     * Readiness probe – checks DB and MinIO.
-     * Readyz
-     */
-    async readyzReadyzGet(initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<ReadyzResponse> {
-        const response = await this.readyzReadyzGetRaw(initOverrides);
-        return await response.value();
-    }
-
+  /**
+   * Readiness probe – checks DB and MinIO.
+   * Readyz
+   */
+  async readyzReadyzGet(
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<ReadyzResponse> {
+    const response = await this.readyzReadyzGetRaw(initOverrides);
+    return await response.value();
+  }
 }

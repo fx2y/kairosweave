@@ -18,28 +18,30 @@ import { mapValues } from '../runtime';
  * @export
  * @interface ModelFile
  */
-export interface ModelFile {
-}
+export interface ModelFile {}
 
 /**
  * Check if a given object implements the ModelFile interface.
  */
 export function instanceOfModelFile(value: object): value is ModelFile {
-    return true;
+  return true;
 }
 
 export function ModelFileFromJSON(json: any): ModelFile {
-    return ModelFileFromJSONTyped(json, false);
+  return ModelFileFromJSONTyped(json, false);
 }
 
 export function ModelFileFromJSONTyped(json: any, ignoreDiscriminator: boolean): ModelFile {
-    return json;
+  return json;
 }
 
 export function ModelFileToJSON(json: any): ModelFile {
-    return ModelFileToJSONTyped(json, false);
+  return ModelFileToJSONTyped(json, false);
 }
 
-export function ModelFileToJSONTyped(value?: ModelFile | null, ignoreDiscriminator: boolean = false): any {
-    return value;
+export function ModelFileToJSONTyped(
+  value?: ModelFile | null,
+  ignoreDiscriminator: boolean = false,
+): any {
+  return value;
 }

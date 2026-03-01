@@ -19,65 +19,66 @@ import { mapValues } from '../runtime';
  * @interface EventCreate
  */
 export interface EventCreate {
-    /**
-     *
-     * @type {string}
-     * @memberof EventCreate
-     */
-    kind: string;
-    /**
-     *
-     * @type {{ [key: string]: any; }}
-     * @memberof EventCreate
-     */
-    payload: { [key: string]: any; };
-    /**
-     *
-     * @type {string}
-     * @memberof EventCreate
-     */
-    stream: string;
+  /**
+   *
+   * @type {string}
+   * @memberof EventCreate
+   */
+  kind: string;
+  /**
+   *
+   * @type {{ [key: string]: any; }}
+   * @memberof EventCreate
+   */
+  payload: { [key: string]: any };
+  /**
+   *
+   * @type {string}
+   * @memberof EventCreate
+   */
+  stream: string;
 }
 
 /**
  * Check if a given object implements the EventCreate interface.
  */
 export function instanceOfEventCreate(value: object): value is EventCreate {
-    if (!('kind' in value) || value['kind'] === undefined) return false;
-    if (!('payload' in value) || value['payload'] === undefined) return false;
-    if (!('stream' in value) || value['stream'] === undefined) return false;
-    return true;
+  if (!('kind' in value) || value['kind'] === undefined) return false;
+  if (!('payload' in value) || value['payload'] === undefined) return false;
+  if (!('stream' in value) || value['stream'] === undefined) return false;
+  return true;
 }
 
 export function EventCreateFromJSON(json: any): EventCreate {
-    return EventCreateFromJSONTyped(json, false);
+  return EventCreateFromJSONTyped(json, false);
 }
 
 export function EventCreateFromJSONTyped(json: any, ignoreDiscriminator: boolean): EventCreate {
-    if (json == null) {
-        return json;
-    }
-    return {
-
-        'kind': json['kind'],
-        'payload': json['payload'],
-        'stream': json['stream'],
-    };
+  if (json == null) {
+    return json;
+  }
+  return {
+    kind: json['kind'],
+    payload: json['payload'],
+    stream: json['stream'],
+  };
 }
 
 export function EventCreateToJSON(json: any): EventCreate {
-    return EventCreateToJSONTyped(json, false);
+  return EventCreateToJSONTyped(json, false);
 }
 
-export function EventCreateToJSONTyped(value?: EventCreate | null, ignoreDiscriminator: boolean = false): any {
-    if (value == null) {
-        return value;
-    }
+export function EventCreateToJSONTyped(
+  value?: EventCreate | null,
+  ignoreDiscriminator: boolean = false,
+): any {
+  if (value == null) {
+    return value;
+  }
 
-    return {
-
-        'kind': value['kind'],
-        'payload': value['payload'],
-        'stream': value['stream'],
-    };
+  return {
+    kind: value['kind'],
+    payload: value['payload'],
+    stream: value['stream'],
+  };
 }

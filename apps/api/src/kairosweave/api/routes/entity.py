@@ -18,6 +18,7 @@ from kairosweave.api.schemas import (
     EntitySearchResponse,
 )
 from kairosweave.services.entity import EntityCommandService
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 log = logging.getLogger(__name__)
@@ -28,6 +29,7 @@ router = APIRouter(prefix="/entity", tags=["entity"])
 @router.post(
     "",
     responses={
+        400: {"description": "Malformed JSON body"},
         200: {"description": "Entity already resolved – idempotent no-op"},
         201: {"description": "Entity created"},
         422: {"description": "Invalid Schema.org @context/@type"},
@@ -47,9 +49,17 @@ def create_or_resolve_entity(
     try:
         record, created = service.create_or_resolve(entity_in)
         session.commit()
-    except Exception as exc:
+    except HTTPException:
+        session.rollback()
+        raise
+    except SQLAlchemyError as exc:
+        session.rollback()
+        log.exception("entity create_or_resolve rejected")
+        raise HTTPException(status_code=422, detail="entity operation rejected") from exc
+    except Exception:
+        session.rollback()
         log.exception("entity create_or_resolve failed")
-        raise HTTPException(status_code=422, detail="entity operation failed") from exc
+        raise
 
     response.status_code = 201 if created else 200
     return EntityCreateResponse(

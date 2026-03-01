@@ -19,101 +19,105 @@ import { mapValues } from '../runtime';
  * @interface EntityCreateResponse
  */
 export interface EntityCreateResponse {
-    /**
-     *
-     * @type {string}
-     * @memberof EntityCreateResponse
-     */
-    canonicalKey: string | null;
-    /**
-     *
-     * @type {string}
-     * @memberof EntityCreateResponse
-     */
-    context: string;
-    /**
-     *
-     * @type {boolean}
-     * @memberof EntityCreateResponse
-     */
-    created: boolean;
-    /**
-     *
-     * @type {Date}
-     * @memberof EntityCreateResponse
-     */
-    createdAt: Date;
-    /**
-     *
-     * @type {string}
-     * @memberof EntityCreateResponse
-     */
-    id: string;
-    /**
-     *
-     * @type {{ [key: string]: any; }}
-     * @memberof EntityCreateResponse
-     */
-    props: { [key: string]: any; };
-    /**
-     *
-     * @type {string}
-     * @memberof EntityCreateResponse
-     */
-    type: string;
+  /**
+   *
+   * @type {string}
+   * @memberof EntityCreateResponse
+   */
+  canonicalKey: string | null;
+  /**
+   *
+   * @type {string}
+   * @memberof EntityCreateResponse
+   */
+  context: string;
+  /**
+   *
+   * @type {boolean}
+   * @memberof EntityCreateResponse
+   */
+  created: boolean;
+  /**
+   *
+   * @type {Date}
+   * @memberof EntityCreateResponse
+   */
+  createdAt: Date;
+  /**
+   *
+   * @type {string}
+   * @memberof EntityCreateResponse
+   */
+  id: string;
+  /**
+   *
+   * @type {{ [key: string]: any; }}
+   * @memberof EntityCreateResponse
+   */
+  props: { [key: string]: any };
+  /**
+   *
+   * @type {string}
+   * @memberof EntityCreateResponse
+   */
+  type: string;
 }
 
 /**
  * Check if a given object implements the EntityCreateResponse interface.
  */
 export function instanceOfEntityCreateResponse(value: object): value is EntityCreateResponse {
-    if (!('canonicalKey' in value) || value['canonicalKey'] === undefined) return false;
-    if (!('context' in value) || value['context'] === undefined) return false;
-    if (!('created' in value) || value['created'] === undefined) return false;
-    if (!('createdAt' in value) || value['createdAt'] === undefined) return false;
-    if (!('id' in value) || value['id'] === undefined) return false;
-    if (!('props' in value) || value['props'] === undefined) return false;
-    if (!('type' in value) || value['type'] === undefined) return false;
-    return true;
+  if (!('canonicalKey' in value) || value['canonicalKey'] === undefined) return false;
+  if (!('context' in value) || value['context'] === undefined) return false;
+  if (!('created' in value) || value['created'] === undefined) return false;
+  if (!('createdAt' in value) || value['createdAt'] === undefined) return false;
+  if (!('id' in value) || value['id'] === undefined) return false;
+  if (!('props' in value) || value['props'] === undefined) return false;
+  if (!('type' in value) || value['type'] === undefined) return false;
+  return true;
 }
 
 export function EntityCreateResponseFromJSON(json: any): EntityCreateResponse {
-    return EntityCreateResponseFromJSONTyped(json, false);
+  return EntityCreateResponseFromJSONTyped(json, false);
 }
 
-export function EntityCreateResponseFromJSONTyped(json: any, ignoreDiscriminator: boolean): EntityCreateResponse {
-    if (json == null) {
-        return json;
-    }
-    return {
-
-        'canonicalKey': json['canonical_key'],
-        'context': json['context'],
-        'created': json['created'],
-        'createdAt': (new Date(json['created_at'])),
-        'id': json['id'],
-        'props': json['props'],
-        'type': json['type'],
-    };
+export function EntityCreateResponseFromJSONTyped(
+  json: any,
+  ignoreDiscriminator: boolean,
+): EntityCreateResponse {
+  if (json == null) {
+    return json;
+  }
+  return {
+    canonicalKey: json['canonical_key'],
+    context: json['context'],
+    created: json['created'],
+    createdAt: new Date(json['created_at']),
+    id: json['id'],
+    props: json['props'],
+    type: json['type'],
+  };
 }
 
 export function EntityCreateResponseToJSON(json: any): EntityCreateResponse {
-    return EntityCreateResponseToJSONTyped(json, false);
+  return EntityCreateResponseToJSONTyped(json, false);
 }
 
-export function EntityCreateResponseToJSONTyped(value?: EntityCreateResponse | null, ignoreDiscriminator: boolean = false): any {
-    if (value == null) {
-        return value;
-    }
+export function EntityCreateResponseToJSONTyped(
+  value?: EntityCreateResponse | null,
+  ignoreDiscriminator: boolean = false,
+): any {
+  if (value == null) {
+    return value;
+  }
 
-    return {
-
-        'canonical_key': value['canonicalKey'],
-        'context': value['context'],
-        'created': value['created'],
-        'created_at': ((value['createdAt']).toISOString()),
-        'id': value['id'],
-        'props': value['props'],
-        'type': value['type'],
-    };
+  return {
+    canonical_key: value['canonicalKey'],
+    context: value['context'],
+    created: value['created'],
+    created_at: value['createdAt'].toISOString(),
+    id: value['id'],
+    props: value['props'],
+    type: value['type'],
+  };
 }

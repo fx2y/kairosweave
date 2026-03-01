@@ -36,10 +36,8 @@ class Problem(BaseModel):
     instance: str | None = None
 
 
-class HealthResponse(BaseModel):
+class HealthzResponse(BaseModel):
     ok: bool
-    app_env: str
-    db_ok: bool
 
 
 class ReadyzResponse(BaseModel):

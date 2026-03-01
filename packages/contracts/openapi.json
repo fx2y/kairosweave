@@ -21,6 +21,54 @@
             ],
             "description": "Raw file bytes; multipart generators may coerce structured values.",
             "title": "File"
+          },
+          "media_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": "application/octet-stream",
+            "title": "Media Type"
+          },
+          "meta": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": "{}",
+            "title": "Meta"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "uri": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional source URI with explicit scheme.",
+            "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://.+",
+            "title": "Uri"
           }
         },
         "required": [
@@ -224,10 +272,7 @@
             "type": "string"
           },
           "props": {
-            "additionalProperties": {
-              "maxLength": 1024,
-              "type": "string"
-            },
+            "additionalProperties": true,
             "title": "Props",
             "type": "object"
           }
@@ -393,6 +438,19 @@
         "title": "EventView",
         "type": "object"
       },
+      "HealthzResponse": {
+        "properties": {
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "HealthzResponse",
+        "type": "object"
+      },
       "Problem": {
         "description": "RFC 7807 error envelope – single contract for all 4xx/5xx.",
         "properties": {
@@ -474,7 +532,7 @@
   "paths": {
     "/api/v1/content": {
       "post": {
-        "description": "POST multipart file + optional meta JSON.\n\nIdempotent: same bytes → 200 with existing id; first upload → 201.\nmeta is optional JSON; non-JSON values are silently treated as {}.",
+        "description": "POST multipart file + optional meta JSON.\n\nIdempotent: same bytes → 200 with existing id; first upload → 201.\nmeta is optional JSON; non-JSON values are treated as {}.",
         "operationId": "ingest_content_api_v1_content_post",
         "requestBody": {
           "content": {
@@ -601,6 +659,9 @@
               }
             },
             "description": "Entity created"
+          },
+          "400": {
+            "description": "Malformed JSON body"
           },
           "422": {
             "content": {
@@ -871,9 +932,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Healthz Healthz Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/HealthzResponse"
                 }
               }
             },

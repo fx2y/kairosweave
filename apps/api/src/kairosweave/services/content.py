@@ -10,6 +10,7 @@ from kairosweave.infra.db.models import ContentRecord
 from kairosweave.infra.db.repositories.content import ContentRepository
 from kairosweave.infra.db.repositories.events import EventRepository
 from kairosweave.services.emit import emit
+from kairosweave.services.mention import MentionService
 
 
 class ContentIngestService:
@@ -20,10 +21,12 @@ class ContentIngestService:
         content_repo: ContentRepository,
         event_repo: EventRepository,
         blob_store: BlobStore,
+        mention_service: MentionService | None = None,
     ) -> None:
         self._content = content_repo
         self._events = event_repo
         self._blobs = blob_store
+        self._mentions = mention_service
 
     def ingest(
         self,
@@ -36,7 +39,7 @@ class ContentIngestService:
         """Idempotent: same bytes → same row/object. Returns (record, created).
 
         TK07: sha256 is the identity – never filename/time.
-        TK09: no mutation path – meta merges; blobs are immutable.
+        TK09: no mutation path – duplicate ingest is a no-op; blobs are immutable.
         """
         sha = sha256(data).hexdigest()
         key = f"{sha[:2]}/{sha}"
@@ -59,6 +62,7 @@ class ContentIngestService:
                 [],
                 self._events,
             )
+            self._extract_mentions(record.id, data, media_type)
         return record, created
 
     def get_url(self, s3_key: str) -> str:
@@ -66,3 +70,15 @@ class ContentIngestService:
 
     def get_by_id(self, content_id: UUID) -> ContentRecord | None:
         return self._content.get_by_id(content_id)
+
+    def _extract_mentions(self, content_id: UUID, data: bytes, media_type: str) -> None:
+        """Run mention extraction for UTF-8 text payloads when mention service is configured."""
+        if self._mentions is None or not media_type.startswith("text/"):
+            return
+        try:
+            text = data.decode("utf-8")
+        except UnicodeDecodeError:
+            return
+        if not text.strip():
+            return
+        self._mentions.extract_and_persist(content_id, text)

@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from kairosweave.api.deps import get_session, get_settings
-from kairosweave.api.schemas import ReadyzResponse
+from kairosweave.api.schemas import HealthzResponse, ReadyzResponse
 from kairosweave.config import Settings
 from kairosweave.infra.db import ping_database
 from kairosweave.infra.storage import ping_minio
@@ -11,10 +11,10 @@ from sqlalchemy.orm import Session
 router = APIRouter(tags=["system"])
 
 
-@router.get("/healthz", response_model=dict)
-def healthz() -> dict:
+@router.get("/healthz", response_model=HealthzResponse)
+def healthz() -> HealthzResponse:
     """Liveness probe – no external deps."""
-    return {"ok": True}
+    return HealthzResponse(ok=True)
 
 
 @router.get(
@@ -29,4 +29,7 @@ def readyz(
     """Readiness probe – checks DB and MinIO."""
     db_ok = ping_database(session)
     minio_ok = ping_minio(settings)
-    return ReadyzResponse(ready=db_ok and minio_ok, db_ok=db_ok, minio_ok=minio_ok)
+    ready = db_ok and minio_ok
+    if not ready:
+        raise HTTPException(status_code=503, detail="dependencies not ready")
+    return ReadyzResponse(ready=ready, db_ok=db_ok, minio_ok=minio_ok)

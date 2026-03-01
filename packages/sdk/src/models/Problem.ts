@@ -19,80 +19,81 @@ import { mapValues } from '../runtime';
  * @interface Problem
  */
 export interface Problem {
-    /**
-     *
-     * @type {string}
-     * @memberof Problem
-     */
-    detail?: string | null;
-    /**
-     *
-     * @type {string}
-     * @memberof Problem
-     */
-    instance?: string | null;
-    /**
-     *
-     * @type {number}
-     * @memberof Problem
-     */
-    status: number;
-    /**
-     *
-     * @type {string}
-     * @memberof Problem
-     */
-    title: string;
-    /**
-     *
-     * @type {string}
-     * @memberof Problem
-     */
-    type?: string;
+  /**
+   *
+   * @type {string}
+   * @memberof Problem
+   */
+  detail?: string | null;
+  /**
+   *
+   * @type {string}
+   * @memberof Problem
+   */
+  instance?: string | null;
+  /**
+   *
+   * @type {number}
+   * @memberof Problem
+   */
+  status: number;
+  /**
+   *
+   * @type {string}
+   * @memberof Problem
+   */
+  title: string;
+  /**
+   *
+   * @type {string}
+   * @memberof Problem
+   */
+  type?: string;
 }
 
 /**
  * Check if a given object implements the Problem interface.
  */
 export function instanceOfProblem(value: object): value is Problem {
-    if (!('status' in value) || value['status'] === undefined) return false;
-    if (!('title' in value) || value['title'] === undefined) return false;
-    return true;
+  if (!('status' in value) || value['status'] === undefined) return false;
+  if (!('title' in value) || value['title'] === undefined) return false;
+  return true;
 }
 
 export function ProblemFromJSON(json: any): Problem {
-    return ProblemFromJSONTyped(json, false);
+  return ProblemFromJSONTyped(json, false);
 }
 
 export function ProblemFromJSONTyped(json: any, ignoreDiscriminator: boolean): Problem {
-    if (json == null) {
-        return json;
-    }
-    return {
-
-        'detail': json['detail'] == null ? undefined : json['detail'],
-        'instance': json['instance'] == null ? undefined : json['instance'],
-        'status': json['status'],
-        'title': json['title'],
-        'type': json['type'] == null ? undefined : json['type'],
-    };
+  if (json == null) {
+    return json;
+  }
+  return {
+    detail: json['detail'] == null ? undefined : json['detail'],
+    instance: json['instance'] == null ? undefined : json['instance'],
+    status: json['status'],
+    title: json['title'],
+    type: json['type'] == null ? undefined : json['type'],
+  };
 }
 
 export function ProblemToJSON(json: any): Problem {
-    return ProblemToJSONTyped(json, false);
+  return ProblemToJSONTyped(json, false);
 }
 
-export function ProblemToJSONTyped(value?: Problem | null, ignoreDiscriminator: boolean = false): any {
-    if (value == null) {
-        return value;
-    }
+export function ProblemToJSONTyped(
+  value?: Problem | null,
+  ignoreDiscriminator: boolean = false,
+): any {
+  if (value == null) {
+    return value;
+  }
 
-    return {
-
-        'detail': value['detail'],
-        'instance': value['instance'],
-        'status': value['status'],
-        'title': value['title'],
-        'type': value['type'],
-    };
+  return {
+    detail: value['detail'],
+    instance: value['instance'],
+    status: value['status'],
+    title: value['title'],
+    type: value['type'],
+  };
 }

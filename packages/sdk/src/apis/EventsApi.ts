@@ -12,145 +12,161 @@
  * Do not edit the class manually.
  */
 
-
 import * as runtime from '../runtime';
-import type {
-  ClockResponse,
-  EventCreate,
-  EventView,
-  Problem,
-} from '../models/index';
+import type { ClockResponse, EventCreate, EventView, Problem } from '../models/index';
 import {
-    ClockResponseFromJSON,
-    ClockResponseToJSON,
-    EventCreateFromJSON,
-    EventCreateToJSON,
-    EventViewFromJSON,
-    EventViewToJSON,
-    ProblemFromJSON,
-    ProblemToJSON,
+  ClockResponseFromJSON,
+  ClockResponseToJSON,
+  EventCreateFromJSON,
+  EventCreateToJSON,
+  EventViewFromJSON,
+  EventViewToJSON,
+  ProblemFromJSON,
+  ProblemToJSON,
 } from '../models/index';
 
 export interface AppendEventApiV1EventsPostRequest {
-    eventCreate: EventCreate;
+  eventCreate: EventCreate;
 }
 
 export interface EventClockApiV1EventsClockGetRequest {
-    stream?: string | null;
+  stream?: string | null;
 }
 
 export interface ListEventsApiV1EventsGetRequest {
-    stream?: string | null;
+  stream?: string | null;
 }
 
 /**
  *
  */
 export class EventsApi extends runtime.BaseAPI {
-
-    /**
-     * Append Event
-     */
-    async appendEventApiV1EventsPostRaw(requestParameters: AppendEventApiV1EventsPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<EventView>> {
-        if (requestParameters['eventCreate'] == null) {
-            throw new runtime.RequiredError(
-                'eventCreate',
-                'Required parameter "eventCreate" was null or undefined when calling appendEventApiV1EventsPost().'
-            );
-        }
-
-        const queryParameters: any = {};
-
-        const headerParameters: runtime.HTTPHeaders = {};
-
-        headerParameters['Content-Type'] = 'application/json';
-
-
-        let urlPath = `/api/v1/events`;
-
-        const response = await this.request({
-            path: urlPath,
-            method: 'POST',
-            headers: headerParameters,
-            query: queryParameters,
-            body: EventCreateToJSON(requestParameters['eventCreate']),
-        }, initOverrides);
-
-        return new runtime.JSONApiResponse(response, (jsonValue) => EventViewFromJSON(jsonValue));
+  /**
+   * Append Event
+   */
+  async appendEventApiV1EventsPostRaw(
+    requestParameters: AppendEventApiV1EventsPostRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<runtime.ApiResponse<EventView>> {
+    if (requestParameters['eventCreate'] == null) {
+      throw new runtime.RequiredError(
+        'eventCreate',
+        'Required parameter "eventCreate" was null or undefined when calling appendEventApiV1EventsPost().',
+      );
     }
 
-    /**
-     * Append Event
-     */
-    async appendEventApiV1EventsPost(requestParameters: AppendEventApiV1EventsPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<EventView> {
-        const response = await this.appendEventApiV1EventsPostRaw(requestParameters, initOverrides);
-        return await response.value();
+    const queryParameters: any = {};
+
+    const headerParameters: runtime.HTTPHeaders = {};
+
+    headerParameters['Content-Type'] = 'application/json';
+
+    let urlPath = `/api/v1/events`;
+
+    const response = await this.request(
+      {
+        path: urlPath,
+        method: 'POST',
+        headers: headerParameters,
+        query: queryParameters,
+        body: EventCreateToJSON(requestParameters['eventCreate']),
+      },
+      initOverrides,
+    );
+
+    return new runtime.JSONApiResponse(response, (jsonValue) => EventViewFromJSON(jsonValue));
+  }
+
+  /**
+   * Append Event
+   */
+  async appendEventApiV1EventsPost(
+    requestParameters: AppendEventApiV1EventsPostRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<EventView> {
+    const response = await this.appendEventApiV1EventsPostRaw(requestParameters, initOverrides);
+    return await response.value();
+  }
+
+  /**
+   * Event Clock
+   */
+  async eventClockApiV1EventsClockGetRaw(
+    requestParameters: EventClockApiV1EventsClockGetRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<runtime.ApiResponse<ClockResponse>> {
+    const queryParameters: any = {};
+
+    if (requestParameters['stream'] != null) {
+      queryParameters['stream'] = requestParameters['stream'];
     }
 
-    /**
-     * Event Clock
-     */
-    async eventClockApiV1EventsClockGetRaw(requestParameters: EventClockApiV1EventsClockGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<ClockResponse>> {
-        const queryParameters: any = {};
+    const headerParameters: runtime.HTTPHeaders = {};
 
-        if (requestParameters['stream'] != null) {
-            queryParameters['stream'] = requestParameters['stream'];
-        }
+    let urlPath = `/api/v1/events/clock`;
 
-        const headerParameters: runtime.HTTPHeaders = {};
+    const response = await this.request(
+      {
+        path: urlPath,
+        method: 'GET',
+        headers: headerParameters,
+        query: queryParameters,
+      },
+      initOverrides,
+    );
 
+    return new runtime.JSONApiResponse(response, (jsonValue) => ClockResponseFromJSON(jsonValue));
+  }
 
-        let urlPath = `/api/v1/events/clock`;
+  /**
+   * Event Clock
+   */
+  async eventClockApiV1EventsClockGet(
+    requestParameters: EventClockApiV1EventsClockGetRequest = {},
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<ClockResponse> {
+    const response = await this.eventClockApiV1EventsClockGetRaw(requestParameters, initOverrides);
+    return await response.value();
+  }
 
-        const response = await this.request({
-            path: urlPath,
-            method: 'GET',
-            headers: headerParameters,
-            query: queryParameters,
-        }, initOverrides);
+  /**
+   * List Events
+   */
+  async listEventsApiV1EventsGetRaw(
+    requestParameters: ListEventsApiV1EventsGetRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<runtime.ApiResponse<Array<EventView>>> {
+    const queryParameters: any = {};
 
-        return new runtime.JSONApiResponse(response, (jsonValue) => ClockResponseFromJSON(jsonValue));
+    if (requestParameters['stream'] != null) {
+      queryParameters['stream'] = requestParameters['stream'];
     }
 
-    /**
-     * Event Clock
-     */
-    async eventClockApiV1EventsClockGet(requestParameters: EventClockApiV1EventsClockGetRequest = {}, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<ClockResponse> {
-        const response = await this.eventClockApiV1EventsClockGetRaw(requestParameters, initOverrides);
-        return await response.value();
-    }
+    const headerParameters: runtime.HTTPHeaders = {};
 
-    /**
-     * List Events
-     */
-    async listEventsApiV1EventsGetRaw(requestParameters: ListEventsApiV1EventsGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<EventView>>> {
-        const queryParameters: any = {};
+    let urlPath = `/api/v1/events`;
 
-        if (requestParameters['stream'] != null) {
-            queryParameters['stream'] = requestParameters['stream'];
-        }
+    const response = await this.request(
+      {
+        path: urlPath,
+        method: 'GET',
+        headers: headerParameters,
+        query: queryParameters,
+      },
+      initOverrides,
+    );
 
-        const headerParameters: runtime.HTTPHeaders = {};
+    return new runtime.JSONApiResponse(response, (jsonValue) => jsonValue.map(EventViewFromJSON));
+  }
 
-
-        let urlPath = `/api/v1/events`;
-
-        const response = await this.request({
-            path: urlPath,
-            method: 'GET',
-            headers: headerParameters,
-            query: queryParameters,
-        }, initOverrides);
-
-        return new runtime.JSONApiResponse(response, (jsonValue) => jsonValue.map(EventViewFromJSON));
-    }
-
-    /**
-     * List Events
-     */
-    async listEventsApiV1EventsGet(requestParameters: ListEventsApiV1EventsGetRequest = {}, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<Array<EventView>> {
-        const response = await this.listEventsApiV1EventsGetRaw(requestParameters, initOverrides);
-        return await response.value();
-    }
-
+  /**
+   * List Events
+   */
+  async listEventsApiV1EventsGet(
+    requestParameters: ListEventsApiV1EventsGetRequest = {},
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<Array<EventView>> {
+    const response = await this.listEventsApiV1EventsGetRaw(requestParameters, initOverrides);
+    return await response.value();
+  }
 }

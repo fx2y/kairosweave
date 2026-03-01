@@ -19,65 +19,69 @@ import { mapValues } from '../runtime';
  * @interface ReadyzResponse
  */
 export interface ReadyzResponse {
-    /**
-     *
-     * @type {boolean}
-     * @memberof ReadyzResponse
-     */
-    dbOk: boolean;
-    /**
-     *
-     * @type {boolean}
-     * @memberof ReadyzResponse
-     */
-    minioOk: boolean;
-    /**
-     *
-     * @type {boolean}
-     * @memberof ReadyzResponse
-     */
-    ready: boolean;
+  /**
+   *
+   * @type {boolean}
+   * @memberof ReadyzResponse
+   */
+  dbOk: boolean;
+  /**
+   *
+   * @type {boolean}
+   * @memberof ReadyzResponse
+   */
+  minioOk: boolean;
+  /**
+   *
+   * @type {boolean}
+   * @memberof ReadyzResponse
+   */
+  ready: boolean;
 }
 
 /**
  * Check if a given object implements the ReadyzResponse interface.
  */
 export function instanceOfReadyzResponse(value: object): value is ReadyzResponse {
-    if (!('dbOk' in value) || value['dbOk'] === undefined) return false;
-    if (!('minioOk' in value) || value['minioOk'] === undefined) return false;
-    if (!('ready' in value) || value['ready'] === undefined) return false;
-    return true;
+  if (!('dbOk' in value) || value['dbOk'] === undefined) return false;
+  if (!('minioOk' in value) || value['minioOk'] === undefined) return false;
+  if (!('ready' in value) || value['ready'] === undefined) return false;
+  return true;
 }
 
 export function ReadyzResponseFromJSON(json: any): ReadyzResponse {
-    return ReadyzResponseFromJSONTyped(json, false);
+  return ReadyzResponseFromJSONTyped(json, false);
 }
 
-export function ReadyzResponseFromJSONTyped(json: any, ignoreDiscriminator: boolean): ReadyzResponse {
-    if (json == null) {
-        return json;
-    }
-    return {
-
-        'dbOk': json['db_ok'],
-        'minioOk': json['minio_ok'],
-        'ready': json['ready'],
-    };
+export function ReadyzResponseFromJSONTyped(
+  json: any,
+  ignoreDiscriminator: boolean,
+): ReadyzResponse {
+  if (json == null) {
+    return json;
+  }
+  return {
+    dbOk: json['db_ok'],
+    minioOk: json['minio_ok'],
+    ready: json['ready'],
+  };
 }
 
 export function ReadyzResponseToJSON(json: any): ReadyzResponse {
-    return ReadyzResponseToJSONTyped(json, false);
+  return ReadyzResponseToJSONTyped(json, false);
 }
 
-export function ReadyzResponseToJSONTyped(value?: ReadyzResponse | null, ignoreDiscriminator: boolean = false): any {
-    if (value == null) {
-        return value;
-    }
+export function ReadyzResponseToJSONTyped(
+  value?: ReadyzResponse | null,
+  ignoreDiscriminator: boolean = false,
+): any {
+  if (value == null) {
+    return value;
+  }
 
-    return {
-
-        'db_ok': value['dbOk'],
-        'minio_ok': value['minioOk'],
-        'ready': value['ready'],
-    };
+  return {
+    db_ok: value['dbOk'],
+    minio_ok: value['minioOk'],
+    ready: value['ready'],
+  };
 }

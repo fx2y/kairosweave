@@ -83,12 +83,14 @@ def create_app(
                     "title": "File",
                 }
             )
-        props = content_body.get("properties", {})
-        if isinstance(props, dict):
-            props.pop("source", None)
-            props.pop("meta", None)
-            props.pop("media_type", None)
-            props.pop("uri", None)
+        uri_prop = content_body.get("properties", {}).get("uri", {})
+        if uri_prop:
+            uri_prop.update(
+                {
+                    "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://.+",
+                    "description": "Optional source URI with explicit scheme.",
+                }
+            )
         # N411 / D23: constrain EntityIn @context/@type in schema so schemathesis
         # doesn't fuzz invalid values causing high-noise negative_data_rejection.
         entity_in = schemas.get("EntityIn", {})
@@ -99,14 +101,6 @@ def create_app(
             from kairosweave.api.schemas import ALLOWED_SCHEMA_ORG_TYPES
 
             entity_props["@type"].update({"enum": sorted(ALLOWED_SCHEMA_ORG_TYPES)})
-        # Constrain props to simple string values so schemathesis doesn't generate
-        # complex nested structures with null bytes / lone surrogates (D23 pattern).
-        if "props" in entity_props:
-            entity_props["props"] = {
-                "additionalProperties": {"type": "string", "maxLength": 1024},
-                "title": "Props",
-                "type": "object",
-            }
         # Ensure entity POST 201 response has the same schema as 200
         entity_post_resp = (
             schema.get("paths", {}).get("/api/v1/entity", {}).get("post", {}).get("responses", {})

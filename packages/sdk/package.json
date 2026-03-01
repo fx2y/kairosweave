@@ -6,9 +6,12 @@
   "type": "module",
   "main": "./src/index.ts",
   "scripts": {
-    "check": "tsc --noEmit"
+    "check": "tsc --noEmit",
+    "lint": "biome check src",
+    "format": "biome format --write src"
   },
   "devDependencies": {
+    "@biomejs/biome": "1.9.4",
     "@openapitools/openapi-generator-cli": "2.15.3",
     "typescript": "5.8.2"
   }

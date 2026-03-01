@@ -1,5 +1,7 @@
 import { Configuration, EntityApi, SystemApi } from "@kairosweave/sdk";
 
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
 async function getHealth() {
@@ -24,18 +26,44 @@ export default async function HomePage() {
   const [health, searchResult] = await Promise.all([getHealth(), searchEntities("example")]);
 
   return (
-    <main style={{ fontFamily: "sans-serif", padding: "2rem" }}>
-      <h1>Kairosweave</h1>
-      <p>Knowledge graph and content intelligence platform.</p>
+    <main className="mx-auto flex min-h-screen w-full max-w-5xl flex-col gap-6 px-6 py-10 md:px-10">
+      <header className="space-y-2">
+        <p className="text-xs uppercase tracking-[0.24em] text-[color:var(--muted-foreground)]">
+          Kairosweave
+        </p>
+        <h1 className="text-4xl font-bold [font-family:var(--font-heading)] md:text-5xl">
+          Contract-first evidence graph.
+        </h1>
+        <p className="max-w-2xl text-sm text-[color:var(--muted-foreground)] md:text-base">
+          Live SDK calls from the Next App Router surface health and entity lookup from the same
+          OpenAPI snapshot used by backend verify gates.
+        </p>
+      </header>
 
-      <section>
-        <h2>System Health</h2>
-        <pre>{JSON.stringify(health, null, 2)}</pre>
-      </section>
+      <section className="grid gap-4 md:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>System Health</CardTitle>
+            <CardDescription>GET /healthz via generated SDK</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <pre className="overflow-x-auto rounded-md bg-[color:var(--muted)]/40 p-3 text-xs">
+              {JSON.stringify(health, null, 2)}
+            </pre>
+          </CardContent>
+        </Card>
 
-      <section>
-        <h2>Entity Search (q=example)</h2>
-        <pre>{JSON.stringify(searchResult, null, 2)}</pre>
+        <Card>
+          <CardHeader>
+            <CardTitle>Entity Search</CardTitle>
+            <CardDescription>GET /api/v1/entity/search?q=example</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <pre className="overflow-x-auto rounded-md bg-[color:var(--muted)]/40 p-3 text-xs">
+              {JSON.stringify(searchResult, null, 2)}
+            </pre>
+          </CardContent>
+        </Card>
       </section>
     </main>
   );

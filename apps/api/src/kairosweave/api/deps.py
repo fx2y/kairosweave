@@ -10,11 +10,13 @@ from kairosweave.infra.db import (
     ContentRepository,
     EntityRepository,
     EventRepository,
+    MentionRepository,
     SessionFactory,
 )
 from kairosweave.services.content import ContentIngestService
 from kairosweave.services.entity import EntityCommandService
 from kairosweave.services.events import EventService
+from kairosweave.services.mention import MentionService
 from sqlalchemy.orm import Session
 
 
@@ -37,13 +39,21 @@ def get_event_service(session: Session = Depends(get_session)) -> EventService:
 
 
 def get_content_service(
+    request: Request,
     session: Session = Depends(get_session),
     blob_store: BlobStore = Depends(get_blob_store),
 ) -> ContentIngestService:
+    settings = cast(Settings, request.app.state.settings)
     return ContentIngestService(
         content_repo=ContentRepository(session),
         event_repo=EventRepository(session),
         blob_store=blob_store,
+        mention_service=MentionService(
+            mention_repo=MentionRepository(session),
+            entity_repo=EntityRepository(session),
+            event_repo=EventRepository(session),
+            fuzzy_threshold=settings.entity_fuzzy_threshold,
+        ),
     )
 
 

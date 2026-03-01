@@ -24,16 +24,24 @@ class ContentRepository:
         uri: str | None,
         meta: dict,  # type: ignore[type-arg]
     ) -> tuple[ContentRecord, bool]:
-        """Insert or merge meta on conflict; returns (record, created)."""
+        """Insert once by sha256; duplicate ingest is a no-op (record, created)."""
         result = self._session.execute(
             text(
                 """
-                INSERT INTO content(sha256, media_type, bytes, s3_key, source, uri, meta)
-                VALUES (:sha256, :media_type, :bytes, :s3_key, :source, :uri,
-                        CAST(:meta AS jsonb))
-                ON CONFLICT (sha256) DO UPDATE
-                  SET meta = content.meta || EXCLUDED.meta
-                RETURNING id, (xmax = 0) AS created
+                WITH inserted AS (
+                    INSERT INTO content(sha256, media_type, bytes, s3_key, source, uri, meta)
+                    VALUES (:sha256, :media_type, :bytes, :s3_key, :source, :uri,
+                            CAST(:meta AS jsonb))
+                    ON CONFLICT (sha256) DO NOTHING
+                    RETURNING id, TRUE AS created
+                )
+                SELECT id, created FROM inserted
+                UNION ALL
+                SELECT c.id, FALSE AS created
+                FROM content c
+                WHERE c.sha256 = :sha256
+                  AND NOT EXISTS (SELECT 1 FROM inserted)
+                LIMIT 1
                 """
             ),
             {

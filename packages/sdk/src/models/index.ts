@@ -10,6 +10,7 @@ export * from './EntitySearchItem';
 export * from './EntitySearchResponse';
 export * from './EventCreate';
 export * from './EventView';
+export * from './HealthzResponse';
 export * from './ModelFile';
 export * from './Problem';
 export * from './ReadyzResponse';

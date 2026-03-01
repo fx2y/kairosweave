@@ -19,83 +19,84 @@ import { mapValues } from '../runtime';
  * @interface EventView
  */
 export interface EventView {
-    /**
-     *
-     * @type {number}
-     * @memberof EventView
-     */
-    id: number;
-    /**
-     *
-     * @type {string}
-     * @memberof EventView
-     */
-    kind: string;
-    /**
-     *
-     * @type {{ [key: string]: any; }}
-     * @memberof EventView
-     */
-    payload: { [key: string]: any; };
-    /**
-     *
-     * @type {Date}
-     * @memberof EventView
-     */
-    recordedAt: Date;
-    /**
-     *
-     * @type {string}
-     * @memberof EventView
-     */
-    stream: string;
+  /**
+   *
+   * @type {number}
+   * @memberof EventView
+   */
+  id: number;
+  /**
+   *
+   * @type {string}
+   * @memberof EventView
+   */
+  kind: string;
+  /**
+   *
+   * @type {{ [key: string]: any; }}
+   * @memberof EventView
+   */
+  payload: { [key: string]: any };
+  /**
+   *
+   * @type {Date}
+   * @memberof EventView
+   */
+  recordedAt: Date;
+  /**
+   *
+   * @type {string}
+   * @memberof EventView
+   */
+  stream: string;
 }
 
 /**
  * Check if a given object implements the EventView interface.
  */
 export function instanceOfEventView(value: object): value is EventView {
-    if (!('id' in value) || value['id'] === undefined) return false;
-    if (!('kind' in value) || value['kind'] === undefined) return false;
-    if (!('payload' in value) || value['payload'] === undefined) return false;
-    if (!('recordedAt' in value) || value['recordedAt'] === undefined) return false;
-    if (!('stream' in value) || value['stream'] === undefined) return false;
-    return true;
+  if (!('id' in value) || value['id'] === undefined) return false;
+  if (!('kind' in value) || value['kind'] === undefined) return false;
+  if (!('payload' in value) || value['payload'] === undefined) return false;
+  if (!('recordedAt' in value) || value['recordedAt'] === undefined) return false;
+  if (!('stream' in value) || value['stream'] === undefined) return false;
+  return true;
 }
 
 export function EventViewFromJSON(json: any): EventView {
-    return EventViewFromJSONTyped(json, false);
+  return EventViewFromJSONTyped(json, false);
 }
 
 export function EventViewFromJSONTyped(json: any, ignoreDiscriminator: boolean): EventView {
-    if (json == null) {
-        return json;
-    }
-    return {
-
-        'id': json['id'],
-        'kind': json['kind'],
-        'payload': json['payload'],
-        'recordedAt': (new Date(json['recorded_at'])),
-        'stream': json['stream'],
-    };
+  if (json == null) {
+    return json;
+  }
+  return {
+    id: json['id'],
+    kind: json['kind'],
+    payload: json['payload'],
+    recordedAt: new Date(json['recorded_at']),
+    stream: json['stream'],
+  };
 }
 
 export function EventViewToJSON(json: any): EventView {
-    return EventViewToJSONTyped(json, false);
+  return EventViewToJSONTyped(json, false);
 }
 
-export function EventViewToJSONTyped(value?: EventView | null, ignoreDiscriminator: boolean = false): any {
-    if (value == null) {
-        return value;
-    }
+export function EventViewToJSONTyped(
+  value?: EventView | null,
+  ignoreDiscriminator: boolean = false,
+): any {
+  if (value == null) {
+    return value;
+  }
 
-    return {
-
-        'id': value['id'],
-        'kind': value['kind'],
-        'payload': value['payload'],
-        'recorded_at': ((value['recordedAt']).toISOString()),
-        'stream': value['stream'],
-    };
+  return {
+    id: value['id'],
+    kind: value['kind'],
+    payload: value['payload'],
+    recorded_at: value['recordedAt'].toISOString(),
+    stream: value['stream'],
+  };
 }

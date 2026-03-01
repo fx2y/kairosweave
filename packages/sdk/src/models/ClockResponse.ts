@@ -19,56 +19,57 @@ import { mapValues } from '../runtime';
  * @interface ClockResponse
  */
 export interface ClockResponse {
-    /**
-     *
-     * @type {Date}
-     * @memberof ClockResponse
-     */
-    now: Date;
-    /**
-     *
-     * @type {string}
-     * @memberof ClockResponse
-     */
-    source: string;
+  /**
+   *
+   * @type {Date}
+   * @memberof ClockResponse
+   */
+  now: Date;
+  /**
+   *
+   * @type {string}
+   * @memberof ClockResponse
+   */
+  source: string;
 }
 
 /**
  * Check if a given object implements the ClockResponse interface.
  */
 export function instanceOfClockResponse(value: object): value is ClockResponse {
-    if (!('now' in value) || value['now'] === undefined) return false;
-    if (!('source' in value) || value['source'] === undefined) return false;
-    return true;
+  if (!('now' in value) || value['now'] === undefined) return false;
+  if (!('source' in value) || value['source'] === undefined) return false;
+  return true;
 }
 
 export function ClockResponseFromJSON(json: any): ClockResponse {
-    return ClockResponseFromJSONTyped(json, false);
+  return ClockResponseFromJSONTyped(json, false);
 }
 
 export function ClockResponseFromJSONTyped(json: any, ignoreDiscriminator: boolean): ClockResponse {
-    if (json == null) {
-        return json;
-    }
-    return {
-
-        'now': (new Date(json['now'])),
-        'source': json['source'],
-    };
+  if (json == null) {
+    return json;
+  }
+  return {
+    now: new Date(json['now']),
+    source: json['source'],
+  };
 }
 
 export function ClockResponseToJSON(json: any): ClockResponse {
-    return ClockResponseToJSONTyped(json, false);
+  return ClockResponseToJSONTyped(json, false);
 }
 
-export function ClockResponseToJSONTyped(value?: ClockResponse | null, ignoreDiscriminator: boolean = false): any {
-    if (value == null) {
-        return value;
-    }
+export function ClockResponseToJSONTyped(
+  value?: ClockResponse | null,
+  ignoreDiscriminator: boolean = false,
+): any {
+  if (value == null) {
+    return value;
+  }
 
-    return {
-
-        'now': ((value['now']).toISOString()),
-        'source': value['source'],
-    };
+  return {
+    now: value['now'].toISOString(),
+    source: value['source'],
+  };
 }

@@ -87,7 +87,7 @@ def db_session(db_session_factory: sessionmaker[Session]) -> Session:
         yield session
 
 
-@pytest.fixture(scope="session")
+@pytest.fixture()
 def fake_blob_store() -> FakeBlobStore:
     return FakeBlobStore()
 

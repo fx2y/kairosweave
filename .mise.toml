@@ -49,15 +49,15 @@ outputs = [".cache/mise/doctor.stamp"]
 description = "start pgvector + minio + temporal"
 depends = ["doctor"]
 run = [
-  "fnox exec -- docker compose -f docker-compose.yml up -d",
-  "fnox exec -- docker compose --env-file infra/temporal/.env -f infra/temporal/docker-compose-postgres.yml up -d"
+  "fnox exec -- docker compose -p kairosweave -f infra/compose/docker-compose.yml up -d",
+  "fnox exec -- docker compose -f infra/temporal/docker-compose-postgres.yml up -d"
 ]
 
 [tasks.down]
 description = "stop local infra"
 run = [
-  "fnox exec -- docker compose -f docker-compose.yml down -v --remove-orphans",
-  "fnox exec -- docker compose --env-file infra/temporal/.env -f infra/temporal/docker-compose-postgres.yml down -v --remove-orphans"
+  "fnox exec -- docker compose -p kairosweave -f infra/compose/docker-compose.yml down -v --remove-orphans",
+  "fnox exec -- docker compose -f infra/temporal/docker-compose-postgres.yml down -v --remove-orphans"
 ]
 
 [tasks.reset]
@@ -100,7 +100,7 @@ run = [
   "mkdir -p .cache/mise",
   "touch .cache/mise/fmt.stamp"
 ]
-sources = ["apps/api/src/**/*.py", "apps/api/tests/**/*.py", "apps/api/scripts/**/*.py", "apps/web/**/*.ts", "apps/web/**/*.tsx"]
+sources = ["apps/api/src/**/*.py", "apps/api/tests/**/*.py", "apps/api/scripts/**/*.py", "apps/web/**"]
 outputs = [".cache/mise/fmt.stamp"]
 
 [tasks.lint]
@@ -112,7 +112,7 @@ run = [
   "mkdir -p .cache/mise",
   "touch .cache/mise/lint.stamp"
 ]
-sources = ["apps/api/src/**/*.py", "apps/api/tests/**/*.py", "apps/api/scripts/**/*.py", "apps/web/**/*.ts", "apps/web/**/*.tsx"]
+sources = ["apps/api/src/**/*.py", "apps/api/tests/**/*.py", "apps/api/scripts/**/*.py", "apps/web/**"]
 outputs = [".cache/mise/lint.stamp"]
 
 [tasks.type]
@@ -212,14 +212,36 @@ run = [
   "mkdir -p .cache/mise",
   "touch .cache/mise/pre-commit.stamp"
 ]
-sources = [".pre-commit-config.yaml", "apps/api/src/**/*.py", "apps/api/tests/**/*.py"]
+sources = [
+  ".pre-commit-config.yaml",
+  ".gitignore",
+  ".mise.toml",
+  "apps/**",
+  "packages/**",
+  "docs/**/*.md",
+  "*.toml",
+  "*.yaml",
+  "*.yml"
+]
 outputs = [".cache/mise/pre-commit.stamp"]
+
+[tasks."sdk:lint"]
+description = "lint generated SDK source"
+depends = ["_deps-web"]
+run = [
+  "fnox exec -- pnpm -C packages/sdk exec biome check src",
+  "mkdir -p .cache/mise",
+  "touch .cache/mise/sdk-lint.stamp"
+]
+sources = ["packages/sdk/src/**/*.ts", "packages/sdk/package.json", "packages/sdk/biome.json"]
+outputs = [".cache/mise/sdk-lint.stamp"]
 
 [tasks."sdk:gen"]
 description = "generate TypeScript SDK from committed OpenAPI snapshot"
 depends = ["_deps-web"]
 run = [
   "pnpm -C packages/sdk exec openapi-generator-cli generate -i ../../packages/contracts/openapi.json -g typescript-fetch -o src --additional-properties=useSingleRequestParameter=true,supportsES6=true",
+  "pnpm -C packages/sdk exec biome format --write src",
   "mkdir -p .cache/mise",
   "touch .cache/mise/sdk-gen.stamp"
 ]
@@ -238,24 +260,26 @@ sources = ["packages/sdk/src/**/*.ts", "packages/sdk/tsconfig.json"]
 outputs = [".cache/mise/sdk-check.stamp"]
 
 [tasks."sdk:drift"]
-description = "assert committed SDK matches openapi snapshot – fail on any diff (C12)"
-depends = ["sdk:gen"]
+description = "assert sdk:gen is idempotent on current tree (C12)"
+depends = ["_deps-web"]
 run = [
-  "git diff --exit-code packages/sdk/src/ || (echo 'SDK drift: commit output of mise run sdk:gen' && exit 1)",
+  "bash -lc 'set -euo pipefail; before=$(mktemp); after=$(mktemp); find packages/sdk/src -type f -print0 | sort -z | xargs -0 -r sha256sum > \"$before\"; mise run sdk:gen >/dev/null; find packages/sdk/src -type f -print0 | sort -z | xargs -0 -r sha256sum > \"$after\"; diff -u \"$before\" \"$after\" || { echo \"SDK drift: sdk:gen is non-idempotent\"; rm -f \"$before\" \"$after\"; exit 1; }; rm -f \"$before\" \"$after\"'",
   "mkdir -p .cache/mise",
   "touch .cache/mise/sdk-drift.stamp"
 ]
-sources = ["packages/contracts/openapi.json", "packages/sdk/src/**"]
+sources = ["packages/contracts/openapi.json", "packages/sdk/src/**", ".mise.toml"]
 outputs = [".cache/mise/sdk-drift.stamp"]
 
 [tasks.verify]
 description = "full fast verification DAG"
 run = [
-  { tasks = ["fmt", "lint", "type", "unit", "db-migrate-check", "pre-commit", "sdk:check", "sdk:drift"] },
+  { tasks = ["fmt"] },
+  { tasks = ["lint", "type", "unit", "db-migrate-check", "sdk:lint", "sdk:check", "sdk:drift"] },
+  { tasks = ["pre-commit"] },
   { tasks = ["smoke", "openapi:check", "api-contract", "e2e-smoke"] },
   "mkdir -p .cache/mise",
   "touch .cache/mise/verify.stamp",
   "echo verify:ok"
 ]
-sources = ["apps/api/src/**", "apps/api/tests/**", "apps/api/scripts/**", "apps/api/alembic/**", "packages/contracts/openapi.json", "apps/web/**", "packages/sdk/src/**"]
+sources = ["apps/api/src/**", "apps/api/tests/**", "apps/api/scripts/**", "apps/api/alembic/**", "packages/contracts/openapi.json", "apps/web/**", "packages/sdk/src/**", "infra/compose/**", "infra/temporal/**"]
 outputs = [".cache/mise/verify.stamp"]

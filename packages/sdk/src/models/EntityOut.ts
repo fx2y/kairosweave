@@ -19,92 +19,93 @@ import { mapValues } from '../runtime';
  * @interface EntityOut
  */
 export interface EntityOut {
-    /**
-     *
-     * @type {string}
-     * @memberof EntityOut
-     */
-    canonicalKey: string | null;
-    /**
-     *
-     * @type {string}
-     * @memberof EntityOut
-     */
-    context: string;
-    /**
-     *
-     * @type {Date}
-     * @memberof EntityOut
-     */
-    createdAt: Date;
-    /**
-     *
-     * @type {string}
-     * @memberof EntityOut
-     */
-    id: string;
-    /**
-     *
-     * @type {{ [key: string]: any; }}
-     * @memberof EntityOut
-     */
-    props: { [key: string]: any; };
-    /**
-     *
-     * @type {string}
-     * @memberof EntityOut
-     */
-    type: string;
+  /**
+   *
+   * @type {string}
+   * @memberof EntityOut
+   */
+  canonicalKey: string | null;
+  /**
+   *
+   * @type {string}
+   * @memberof EntityOut
+   */
+  context: string;
+  /**
+   *
+   * @type {Date}
+   * @memberof EntityOut
+   */
+  createdAt: Date;
+  /**
+   *
+   * @type {string}
+   * @memberof EntityOut
+   */
+  id: string;
+  /**
+   *
+   * @type {{ [key: string]: any; }}
+   * @memberof EntityOut
+   */
+  props: { [key: string]: any };
+  /**
+   *
+   * @type {string}
+   * @memberof EntityOut
+   */
+  type: string;
 }
 
 /**
  * Check if a given object implements the EntityOut interface.
  */
 export function instanceOfEntityOut(value: object): value is EntityOut {
-    if (!('canonicalKey' in value) || value['canonicalKey'] === undefined) return false;
-    if (!('context' in value) || value['context'] === undefined) return false;
-    if (!('createdAt' in value) || value['createdAt'] === undefined) return false;
-    if (!('id' in value) || value['id'] === undefined) return false;
-    if (!('props' in value) || value['props'] === undefined) return false;
-    if (!('type' in value) || value['type'] === undefined) return false;
-    return true;
+  if (!('canonicalKey' in value) || value['canonicalKey'] === undefined) return false;
+  if (!('context' in value) || value['context'] === undefined) return false;
+  if (!('createdAt' in value) || value['createdAt'] === undefined) return false;
+  if (!('id' in value) || value['id'] === undefined) return false;
+  if (!('props' in value) || value['props'] === undefined) return false;
+  if (!('type' in value) || value['type'] === undefined) return false;
+  return true;
 }
 
 export function EntityOutFromJSON(json: any): EntityOut {
-    return EntityOutFromJSONTyped(json, false);
+  return EntityOutFromJSONTyped(json, false);
 }
 
 export function EntityOutFromJSONTyped(json: any, ignoreDiscriminator: boolean): EntityOut {
-    if (json == null) {
-        return json;
-    }
-    return {
-
-        'canonicalKey': json['canonical_key'],
-        'context': json['context'],
-        'createdAt': (new Date(json['created_at'])),
-        'id': json['id'],
-        'props': json['props'],
-        'type': json['type'],
-    };
+  if (json == null) {
+    return json;
+  }
+  return {
+    canonicalKey: json['canonical_key'],
+    context: json['context'],
+    createdAt: new Date(json['created_at']),
+    id: json['id'],
+    props: json['props'],
+    type: json['type'],
+  };
 }
 
 export function EntityOutToJSON(json: any): EntityOut {
-    return EntityOutToJSONTyped(json, false);
+  return EntityOutToJSONTyped(json, false);
 }
 
-export function EntityOutToJSONTyped(value?: EntityOut | null, ignoreDiscriminator: boolean = false): any {
-    if (value == null) {
-        return value;
-    }
+export function EntityOutToJSONTyped(
+  value?: EntityOut | null,
+  ignoreDiscriminator: boolean = false,
+): any {
+  if (value == null) {
+    return value;
+  }
 
-    return {
-
-        'canonical_key': value['canonicalKey'],
-        'context': value['context'],
-        'created_at': ((value['createdAt']).toISOString()),
-        'id': value['id'],
-        'props': value['props'],
-        'type': value['type'],
-    };
+  return {
+    canonical_key: value['canonicalKey'],
+    context: value['context'],
+    created_at: value['createdAt'].toISOString(),
+    id: value['id'],
+    props: value['props'],
+    type: value['type'],
+  };
 }

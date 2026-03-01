@@ -1,0 +1,18 @@
+@import "tailwindcss";
+
+:root {
+  --background: #f5f4ef;
+  --foreground: #102a43;
+  --card: #ffffff;
+  --card-foreground: #102a43;
+  --muted: #d9e2ec;
+  --muted-foreground: #486581;
+  --border: #bcccdc;
+  --ring: #102a43;
+}
+
+body {
+  background: radial-gradient(circle at 20% 10%, #d9e2ec 0%, transparent 45%),
+    radial-gradient(circle at 80% 20%, #f7c59f 0%, transparent 35%), var(--background);
+  color: var(--foreground);
+}

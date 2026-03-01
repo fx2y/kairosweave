@@ -15,10 +15,10 @@
 import { mapValues } from '../runtime';
 import type { EntitySearchItem } from './EntitySearchItem';
 import {
-    EntitySearchItemFromJSON,
-    EntitySearchItemFromJSONTyped,
-    EntitySearchItemToJSON,
-    EntitySearchItemToJSONTyped,
+  EntitySearchItemFromJSON,
+  EntitySearchItemFromJSONTyped,
+  EntitySearchItemToJSON,
+  EntitySearchItemToJSONTyped,
 } from './EntitySearchItem';
 
 /**
@@ -27,47 +27,51 @@ import {
  * @interface EntitySearchResponse
  */
 export interface EntitySearchResponse {
-    /**
-     *
-     * @type {Array<EntitySearchItem>}
-     * @memberof EntitySearchResponse
-     */
-    results: Array<EntitySearchItem>;
+  /**
+   *
+   * @type {Array<EntitySearchItem>}
+   * @memberof EntitySearchResponse
+   */
+  results: Array<EntitySearchItem>;
 }
 
 /**
  * Check if a given object implements the EntitySearchResponse interface.
  */
 export function instanceOfEntitySearchResponse(value: object): value is EntitySearchResponse {
-    if (!('results' in value) || value['results'] === undefined) return false;
-    return true;
+  if (!('results' in value) || value['results'] === undefined) return false;
+  return true;
 }
 
 export function EntitySearchResponseFromJSON(json: any): EntitySearchResponse {
-    return EntitySearchResponseFromJSONTyped(json, false);
+  return EntitySearchResponseFromJSONTyped(json, false);
 }
 
-export function EntitySearchResponseFromJSONTyped(json: any, ignoreDiscriminator: boolean): EntitySearchResponse {
-    if (json == null) {
-        return json;
-    }
-    return {
-
-        'results': ((json['results'] as Array<any>).map(EntitySearchItemFromJSON)),
-    };
+export function EntitySearchResponseFromJSONTyped(
+  json: any,
+  ignoreDiscriminator: boolean,
+): EntitySearchResponse {
+  if (json == null) {
+    return json;
+  }
+  return {
+    results: (json['results'] as Array<any>).map(EntitySearchItemFromJSON),
+  };
 }
 
 export function EntitySearchResponseToJSON(json: any): EntitySearchResponse {
-    return EntitySearchResponseToJSONTyped(json, false);
+  return EntitySearchResponseToJSONTyped(json, false);
 }
 
-export function EntitySearchResponseToJSONTyped(value?: EntitySearchResponse | null, ignoreDiscriminator: boolean = false): any {
-    if (value == null) {
-        return value;
-    }
+export function EntitySearchResponseToJSONTyped(
+  value?: EntitySearchResponse | null,
+  ignoreDiscriminator: boolean = false,
+): any {
+  if (value == null) {
+    return value;
+  }
 
-    return {
-
-        'results': ((value['results'] as Array<any>).map(EntitySearchItemToJSON)),
-    };
+  return {
+    results: (value['results'] as Array<any>).map(EntitySearchItemToJSON),
+  };
 }

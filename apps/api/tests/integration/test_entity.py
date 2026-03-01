@@ -212,13 +212,11 @@ def test_trigram_index_in_explain(db_session: Session) -> None:
     """EXPLAIN for alias % query must reference GIN index (N441)."""
     from sqlalchemy import text
 
-    # set_limit + % operator triggers GIN bitmap index scan
-    db_session.execute(text("SELECT set_limit(0.3)"))
+    # Force planner away from seq-scan so index regressions are visible in CI.
+    db_session.execute(text("SET enable_seqscan = off"))
+    db_session.execute(text("SELECT set_limit(CAST(0.3 AS real))"))
     plan = db_session.execute(
         text("EXPLAIN SELECT entity_id, alias FROM entity_alias WHERE alias % 'test'")
     ).fetchall()
     plan_text = " ".join(str(r[0]) for r in plan)
-    # Accept GIN bitmap scan OR seq scan on empty table
-    assert any(
-        kw in plan_text for kw in ("ix_entity_alias_alias_trgm", "Bitmap", "Index", "Seq Scan")
-    ), f"Unexpected plan: {plan_text}"
+    assert "ix_entity_alias_alias_trgm" in plan_text, f"Unexpected plan: {plan_text}"

@@ -19,119 +19,123 @@ import { mapValues } from '../runtime';
  * @interface ContentResponse
  */
 export interface ContentResponse {
-    /**
-     *
-     * @type {number}
-     * @memberof ContentResponse
-     */
-    bytes: number;
-    /**
-     *
-     * @type {Date}
-     * @memberof ContentResponse
-     */
-    createdAt: Date;
-    /**
-     *
-     * @type {string}
-     * @memberof ContentResponse
-     */
-    id: string;
-    /**
-     *
-     * @type {string}
-     * @memberof ContentResponse
-     */
-    mediaType: string;
-    /**
-     *
-     * @type {{ [key: string]: any; }}
-     * @memberof ContentResponse
-     */
-    meta: { [key: string]: any; };
-    /**
-     *
-     * @type {string}
-     * @memberof ContentResponse
-     */
-    sha256: string;
-    /**
-     *
-     * @type {string}
-     * @memberof ContentResponse
-     */
-    source: string | null;
-    /**
-     *
-     * @type {string}
-     * @memberof ContentResponse
-     */
-    uri: string | null;
-    /**
-     *
-     * @type {string}
-     * @memberof ContentResponse
-     */
-    url: string;
+  /**
+   *
+   * @type {number}
+   * @memberof ContentResponse
+   */
+  bytes: number;
+  /**
+   *
+   * @type {Date}
+   * @memberof ContentResponse
+   */
+  createdAt: Date;
+  /**
+   *
+   * @type {string}
+   * @memberof ContentResponse
+   */
+  id: string;
+  /**
+   *
+   * @type {string}
+   * @memberof ContentResponse
+   */
+  mediaType: string;
+  /**
+   *
+   * @type {{ [key: string]: any; }}
+   * @memberof ContentResponse
+   */
+  meta: { [key: string]: any };
+  /**
+   *
+   * @type {string}
+   * @memberof ContentResponse
+   */
+  sha256: string;
+  /**
+   *
+   * @type {string}
+   * @memberof ContentResponse
+   */
+  source: string | null;
+  /**
+   *
+   * @type {string}
+   * @memberof ContentResponse
+   */
+  uri: string | null;
+  /**
+   *
+   * @type {string}
+   * @memberof ContentResponse
+   */
+  url: string;
 }
 
 /**
  * Check if a given object implements the ContentResponse interface.
  */
 export function instanceOfContentResponse(value: object): value is ContentResponse {
-    if (!('bytes' in value) || value['bytes'] === undefined) return false;
-    if (!('createdAt' in value) || value['createdAt'] === undefined) return false;
-    if (!('id' in value) || value['id'] === undefined) return false;
-    if (!('mediaType' in value) || value['mediaType'] === undefined) return false;
-    if (!('meta' in value) || value['meta'] === undefined) return false;
-    if (!('sha256' in value) || value['sha256'] === undefined) return false;
-    if (!('source' in value) || value['source'] === undefined) return false;
-    if (!('uri' in value) || value['uri'] === undefined) return false;
-    if (!('url' in value) || value['url'] === undefined) return false;
-    return true;
+  if (!('bytes' in value) || value['bytes'] === undefined) return false;
+  if (!('createdAt' in value) || value['createdAt'] === undefined) return false;
+  if (!('id' in value) || value['id'] === undefined) return false;
+  if (!('mediaType' in value) || value['mediaType'] === undefined) return false;
+  if (!('meta' in value) || value['meta'] === undefined) return false;
+  if (!('sha256' in value) || value['sha256'] === undefined) return false;
+  if (!('source' in value) || value['source'] === undefined) return false;
+  if (!('uri' in value) || value['uri'] === undefined) return false;
+  if (!('url' in value) || value['url'] === undefined) return false;
+  return true;
 }
 
 export function ContentResponseFromJSON(json: any): ContentResponse {
-    return ContentResponseFromJSONTyped(json, false);
+  return ContentResponseFromJSONTyped(json, false);
 }
 
-export function ContentResponseFromJSONTyped(json: any, ignoreDiscriminator: boolean): ContentResponse {
-    if (json == null) {
-        return json;
-    }
-    return {
-
-        'bytes': json['bytes'],
-        'createdAt': (new Date(json['created_at'])),
-        'id': json['id'],
-        'mediaType': json['media_type'],
-        'meta': json['meta'],
-        'sha256': json['sha256'],
-        'source': json['source'],
-        'uri': json['uri'],
-        'url': json['url'],
-    };
+export function ContentResponseFromJSONTyped(
+  json: any,
+  ignoreDiscriminator: boolean,
+): ContentResponse {
+  if (json == null) {
+    return json;
+  }
+  return {
+    bytes: json['bytes'],
+    createdAt: new Date(json['created_at']),
+    id: json['id'],
+    mediaType: json['media_type'],
+    meta: json['meta'],
+    sha256: json['sha256'],
+    source: json['source'],
+    uri: json['uri'],
+    url: json['url'],
+  };
 }
 
 export function ContentResponseToJSON(json: any): ContentResponse {
-    return ContentResponseToJSONTyped(json, false);
+  return ContentResponseToJSONTyped(json, false);
 }
 
-export function ContentResponseToJSONTyped(value?: ContentResponse | null, ignoreDiscriminator: boolean = false): any {
-    if (value == null) {
-        return value;
-    }
+export function ContentResponseToJSONTyped(
+  value?: ContentResponse | null,
+  ignoreDiscriminator: boolean = false,
+): any {
+  if (value == null) {
+    return value;
+  }
 
-    return {
-
-        'bytes': value['bytes'],
-        'created_at': ((value['createdAt']).toISOString()),
-        'id': value['id'],
-        'media_type': value['mediaType'],
-        'meta': value['meta'],
-        'sha256': value['sha256'],
-        'source': value['source'],
-        'uri': value['uri'],
-        'url': value['url'],
-    };
+  return {
+    bytes: value['bytes'],
+    created_at: value['createdAt'].toISOString(),
+    id: value['id'],
+    media_type: value['mediaType'],
+    meta: value['meta'],
+    sha256: value['sha256'],
+    source: value['source'],
+    uri: value['uri'],
+    url: value['url'],
+  };
 }
