@@ -14,12 +14,16 @@ from kairosweave.infra.db.models import (
     EntityRecord,
     EntityRedirectRecord,
     EventRecord,
+    FactEvidenceRecord,
+    FactRecord,
+    FactRelRecord,
     MentionRecord,
 )
 from kairosweave.infra.db.repositories import (
     ContentRepository,
     EntityRepository,
     EventRepository,
+    FactRepository,
     MentionRepository,
     PersistedEvent,
 )
@@ -34,6 +38,10 @@ __all__ = [
     "EntityRepository",
     "EventRecord",
     "EventRepository",
+    "FactEvidenceRecord",
+    "FactRecord",
+    "FactRelRecord",
+    "FactRepository",
     "MentionRecord",
     "MentionRepository",
     "PersistedEvent",
