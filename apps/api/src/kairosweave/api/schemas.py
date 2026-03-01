@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from typing import Any
+from uuid import UUID
 
 from pydantic import BaseModel, Field
 
@@ -49,3 +50,27 @@ class EventView(BaseModel):
 class ClockResponse(BaseModel):
     now: datetime
     source: str
+
+
+class ContentIngestResponse(BaseModel):
+    """Returned by POST /api/v1/content; created=True on first ingest."""
+
+    id: UUID
+    sha256: str
+    created: bool
+
+
+class ContentResponse(BaseModel):
+    """Returned by GET /api/v1/content/{id}."""
+
+    model_config = {"from_attributes": True}
+
+    id: UUID
+    sha256: str
+    media_type: str
+    bytes: int
+    url: str
+    source: str | None
+    uri: str | None
+    meta: dict[str, Any]
+    created_at: datetime

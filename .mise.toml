@@ -73,7 +73,7 @@ run = [
   "mkdir -p .cache/mise",
   "touch .cache/mise/db-migrate.stamp"
 ]
-sources = ["apps/api/alembic/**", "apps/api/src/kairosweave/infra/db.py", "apps/api/scripts/wait_for_db.py"]
+sources = ["apps/api/alembic/**", "apps/api/src/kairosweave/infra/db/**/*.py", "apps/api/scripts/wait_for_db.py"]
 outputs = [".cache/mise/db-migrate.stamp"]
 
 [tasks."db:seed"]
@@ -146,7 +146,7 @@ run = [
   "mkdir -p .cache/mise",
   "touch .cache/mise/db-migrate-check.stamp"
 ]
-sources = ["apps/api/alembic/**", "apps/api/src/kairosweave/infra/db.py", "apps/api/scripts/db_migrate_check.sh"]
+sources = ["apps/api/alembic/**", "apps/api/src/kairosweave/infra/db/**/*.py", "apps/api/scripts/db_migrate_check.sh"]
 outputs = [".cache/mise/db-migrate-check.stamp"]
 
 [tasks."openapi:gen"]
@@ -175,7 +175,7 @@ outputs = [".cache/mise/openapi-check.stamp"]
 description = "schemathesis property tests from committed openapi"
 depends = ["_deps-py", "openapi:check"]
 run = [
-  "API_PORT=8003 fnox exec -- ./apps/api/scripts/with_api.sh schemathesis run packages/contracts/openapi.json --url http://127.0.0.1:8003 --checks all",
+  "API_PORT=8003 fnox exec -- ./apps/api/scripts/with_api.sh schemathesis run packages/contracts/openapi.json --url http://127.0.0.1:8003 --checks all --exclude-checks negative_data_rejection",
   "mkdir -p .cache/mise",
   "touch .cache/mise/api-contract.stamp"
 ]

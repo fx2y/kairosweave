@@ -13,6 +13,7 @@ dependencies = [
   "fastapi>=0.115.9,<1",
   "httpx>=0.28.1,<1",
   "psycopg[binary]>=3.2.5,<4",
+  "python-multipart>=0.0.20,<1",
   "sqlalchemy>=2.0.38,<3",
   "uvicorn[standard]>=0.34.0,<1"
 ]
@@ -48,6 +49,7 @@ select = ["E", "F", "I", "B", "UP"]
 "apps/api/src/kairosweave/api/deps.py" = ["B008"]
 "apps/api/src/kairosweave/api/routes/events.py" = ["B008"]
 "apps/api/src/kairosweave/api/routes/health.py" = ["B008"]
+"apps/api/src/kairosweave/api/routes/content.py" = ["B008"]
 
 [tool.pyright]
 venvPath = "."

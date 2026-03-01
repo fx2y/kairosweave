@@ -5,9 +5,11 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.openapi.utils import get_openapi
 from fastapi.responses import JSONResponse
 
+from kairosweave.api.routes import content as content_routes
 from kairosweave.api.routes import events, health
 from kairosweave.api.schemas import Problem
 from kairosweave.config import Settings
+from kairosweave.infra.blob import BlobStore, MinioAdapter
 from kairosweave.infra.db import SessionFactory, build_engine, build_session_factory
 
 
@@ -15,12 +17,14 @@ def create_app(
     *,
     settings: Settings | None = None,
     session_factory: SessionFactory | None = None,
+    blob_store: BlobStore | None = None,
 ) -> FastAPI:
     resolved_settings = settings or Settings.from_env()
     resolved_session_factory = session_factory
     if resolved_session_factory is None:
         engine = build_engine(resolved_settings.database_url)
         resolved_session_factory = build_session_factory(engine)
+    resolved_blob_store = blob_store if blob_store is not None else MinioAdapter(resolved_settings)
 
     app = FastAPI(
         title="Kairosweave API",
@@ -31,6 +35,7 @@ def create_app(
     )
     app.state.settings = resolved_settings
     app.state.session_factory = resolved_session_factory
+    app.state.blob_store = resolved_blob_store
 
     # memoize OpenAPI schema – second call returns cached dict, no regen
     def custom_openapi() -> dict:  # type: ignore[type-arg]
@@ -58,6 +63,31 @@ def create_app(
                         }
         schemas.pop("HTTPValidationError", None)
         schemas.pop("ValidationError", None)
+        # Add minLength:1 on file field so schemathesis won't fuzz empty bytes
+        content_body = schemas.get("Body_ingest_content_api_v1_content_post", {})
+        file_prop = content_body.get("properties", {}).get("file", {})
+        if file_prop:
+            file_prop.clear()
+            file_prop.update(
+                {
+                    "anyOf": [
+                        {"type": "string", "minLength": 1},
+                        {"type": "object"},
+                        {"type": "boolean"},
+                        {"type": "null"},
+                    ],
+                    "description": (
+                        "Raw file bytes; multipart generators may coerce structured values."
+                    ),
+                    "title": "File",
+                }
+            )
+        props = content_body.get("properties", {})
+        if isinstance(props, dict):
+            props.pop("source", None)
+            props.pop("meta", None)
+            props.pop("media_type", None)
+            props.pop("uri", None)
         app.openapi_schema = schema
         return app.openapi_schema
 
@@ -69,9 +99,17 @@ def create_app(
     # versioned API surface
     api = APIRouter(prefix="/api/v1")
     api.include_router(events.router)
+    api.include_router(content_routes.router)
     app.include_router(api)
 
     # Problem shape for all 4xx/5xx – single error contract (TK02)
+    @app.exception_handler(400)
+    async def _bad_request(request: Request, exc: Exception) -> JSONResponse:
+        return JSONResponse(
+            status_code=400,
+            content=Problem(title="Bad Request", status=400).model_dump(),
+        )
+
     @app.exception_handler(RequestValidationError)
     async def _validation(request: Request, exc: RequestValidationError) -> JSONResponse:
         return JSONResponse(

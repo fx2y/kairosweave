@@ -18,6 +18,22 @@ from sqlalchemy.orm import Session, sessionmaker
 from testcontainers.postgres import PostgresContainer
 
 
+class FakeBlobStore:
+    """In-memory BlobStore for tests – no network required."""
+
+    def __init__(self) -> None:
+        self._store: dict[str, bytes] = {}
+
+    def put(self, key: str, data: bytes, content_type: str) -> None:
+        self._store[key] = data
+
+    def get_url(self, key: str) -> str:
+        return f"http://fake-blob/{key}"
+
+    def exists(self, key: str) -> bool:
+        return key in self._store
+
+
 @pytest.fixture(scope="session")
 def database_url() -> str:
     with PostgresContainer(
@@ -71,11 +87,22 @@ def db_session(db_session_factory: sessionmaker[Session]) -> Session:
         yield session
 
 
+@pytest.fixture(scope="session")
+def fake_blob_store() -> FakeBlobStore:
+    return FakeBlobStore()
+
+
 @pytest.fixture()
-def app(database_url: str, db_session_factory: sessionmaker[Session]):
+def app(
+    database_url: str,
+    db_session_factory: sessionmaker[Session],
+    fake_blob_store: FakeBlobStore,
+):
     base = Settings.from_env()
     settings = replace(base, database_url=database_url)
-    return create_app(settings=settings, session_factory=db_session_factory)
+    return create_app(
+        settings=settings, session_factory=db_session_factory, blob_store=fake_blob_store
+    )
 
 
 @pytest.fixture()
