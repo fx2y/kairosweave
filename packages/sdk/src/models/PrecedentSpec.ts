@@ -19,6 +19,10 @@ import { mapValues } from '../runtime';
  * One of fact_id, trace_id(source_run_id), q, or q_emb may be supplied;
  * all-None returns empty bundle.
  * time_decay_weight/edge_pref_weight: bias knobs layered on top of DEFAULT_WEIGHTS.
+ *
+ * ADR-NS (N-C0-NS): trace_id here means fact.source_run_id (run cohort grouping).
+ * It is NOT the Cycle-4 decision-trace identifier (that lives in the /traces API).
+ * Kept as-is for ABI stability; C4 introduces TraceRecord.id in the trace bounded context.
  * @export
  * @interface PrecedentSpec
  */

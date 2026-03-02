@@ -1,6 +1,65 @@
 {
   "components": {
     "schemas": {
+      "AuditOut": {
+        "description": "200 response for GET /traces/{trace_id}/audit.",
+        "properties": {
+          "as_of": {
+            "format": "date-time",
+            "title": "As Of",
+            "type": "string"
+          },
+          "evidence": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "facts_as_of": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Facts As Of",
+            "type": "array"
+          },
+          "trace_id": {
+            "format": "uuid",
+            "title": "Trace Id",
+            "type": "string"
+          },
+          "view_ver": {
+            "title": "View Ver",
+            "type": "integer"
+          },
+          "why": {
+            "additionalProperties": true,
+            "title": "Why",
+            "type": "object"
+          },
+          "writes": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Writes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "trace_id",
+          "view_ver",
+          "why",
+          "evidence",
+          "facts_as_of",
+          "writes",
+          "as_of"
+        ],
+        "title": "AuditOut",
+        "type": "object"
+      },
       "Body_ingest_content_api_v1_content_post": {
         "properties": {
           "file": {
@@ -674,7 +733,7 @@
         "type": "object"
       },
       "PrecedentSpec": {
-        "description": "Query spec for POST /precedent (N611/C3E4).\n\nOne of fact_id, trace_id(source_run_id), q, or q_emb may be supplied;\nall-None returns empty bundle.\ntime_decay_weight/edge_pref_weight: bias knobs layered on top of DEFAULT_WEIGHTS.",
+        "description": "Query spec for POST /precedent (N611/C3E4).\n\nOne of fact_id, trace_id(source_run_id), q, or q_emb may be supplied;\nall-None returns empty bundle.\ntime_decay_weight/edge_pref_weight: bias knobs layered on top of DEFAULT_WEIGHTS.\n\nADR-NS (N-C0-NS): trace_id here means fact.source_run_id (run cohort grouping).\nIt is NOT the Cycle-4 decision-trace identifier (that lives in the /traces API).\nKept as-is for ABI stability; C4 introduces TraceRecord.id in the trace bounded context.",
         "properties": {
           "as_of": {
             "anyOf": [
@@ -869,6 +928,270 @@
           "minio_ok"
         ],
         "title": "ReadyzResponse",
+        "type": "object"
+      },
+      "ReplayOut": {
+        "description": "200 response for GET /traces/{trace_id}/replay.",
+        "properties": {
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/ReplayStepOut"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
+          "trace_id": {
+            "format": "uuid",
+            "title": "Trace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trace_id",
+          "steps"
+        ],
+        "title": "ReplayOut",
+        "type": "object"
+      },
+      "ReplayStepOut": {
+        "description": "Single replay step (started/completed pair boundary).",
+        "properties": {
+          "event_count": {
+            "title": "Event Count",
+            "type": "integer"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "seq_from": {
+            "title": "Seq From",
+            "type": "integer"
+          },
+          "seq_to": {
+            "title": "Seq To",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "seq_from",
+          "seq_to",
+          "event_count"
+        ],
+        "title": "ReplayStepOut",
+        "type": "object"
+      },
+      "TraceCreateIn": {
+        "description": "Create a decision trace (C4 §2). All three fields required.",
+        "properties": {
+          "context_bundle_hash": {
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Context Bundle Hash",
+            "type": "string"
+          },
+          "policy_id": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Policy Id",
+            "type": "string"
+          },
+          "policy_ver": {
+            "minimum": 1.0,
+            "title": "Policy Ver",
+            "type": "integer"
+          },
+          "traceparent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "W3C Trace Context traceparent header",
+            "title": "Traceparent"
+          }
+        },
+        "required": [
+          "policy_id",
+          "policy_ver",
+          "context_bundle_hash"
+        ],
+        "title": "TraceCreateIn",
+        "type": "object"
+      },
+      "TraceCreateOut": {
+        "description": "201 response for POST /traces.",
+        "properties": {
+          "context_bundle_hash": {
+            "title": "Context Bundle Hash",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "policy_id": {
+            "title": "Policy Id",
+            "type": "string"
+          },
+          "policy_ver": {
+            "title": "Policy Ver",
+            "type": "integer"
+          },
+          "traceparent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Traceparent"
+          }
+        },
+        "required": [
+          "id",
+          "policy_id",
+          "policy_ver",
+          "context_bundle_hash",
+          "traceparent",
+          "created_at"
+        ],
+        "title": "TraceCreateOut",
+        "type": "object"
+      },
+      "TraceEventIn": {
+        "description": "Append an event to a trace (C4 §2).",
+        "properties": {
+          "idempotency_key": {
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "kind": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Kind",
+            "type": "string"
+          },
+          "payload": {
+            "additionalProperties": true,
+            "title": "Payload",
+            "type": "object"
+          }
+        },
+        "required": [
+          "kind",
+          "idempotency_key"
+        ],
+        "title": "TraceEventIn",
+        "type": "object"
+      },
+      "TraceEventOut": {
+        "description": "201 response for POST /traces/{trace_id}/events.",
+        "properties": {
+          "idempotency_key": {
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "payload": {
+            "additionalProperties": true,
+            "title": "Payload",
+            "type": "object"
+          },
+          "recorded_at": {
+            "format": "date-time",
+            "title": "Recorded At",
+            "type": "string"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "trace_id": {
+            "format": "uuid",
+            "title": "Trace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trace_id",
+          "seq",
+          "kind",
+          "payload",
+          "idempotency_key",
+          "recorded_at"
+        ],
+        "title": "TraceEventOut",
+        "type": "object"
+      },
+      "TraceOut": {
+        "description": "200 response for GET /traces/{trace_id}.",
+        "properties": {
+          "context_bundle_hash": {
+            "title": "Context Bundle Hash",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "event_count": {
+            "title": "Event Count",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "policy_id": {
+            "title": "Policy Id",
+            "type": "string"
+          },
+          "policy_ver": {
+            "title": "Policy Ver",
+            "type": "integer"
+          },
+          "traceparent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Traceparent"
+          }
+        },
+        "required": [
+          "id",
+          "policy_id",
+          "policy_ver",
+          "context_bundle_hash",
+          "traceparent",
+          "created_at",
+          "event_count"
+        ],
+        "title": "TraceOut",
         "type": "object"
       }
     }
@@ -1452,6 +1775,391 @@
         "summary": "Event Clock",
         "tags": [
           "events"
+        ]
+      }
+    },
+    "/api/v1/traces": {
+      "post": {
+        "description": "POST /traces – create a new decision trace (C4 §2).\n\nRequires policy_id, policy_ver, context_bundle_hash; traceparent optional (W3C propagation).\nReturns trace_id; use trace_id to append events.",
+        "operationId": "create_trace_api_v1_traces_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TraceCreateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TraceCreateOut"
+                }
+              }
+            },
+            "description": "Trace created",
+            "links": {
+              "fetchTraceById": {
+                "description": "Follow the returned trace_id into the canonical GET route.",
+                "operationId": "get_trace_api_v1_traces__trace_id__get",
+                "parameters": {
+                  "trace_id": "$response.body#/id"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Malformed request body or missing required field"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Trace not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Invalid request spec"
+          }
+        },
+        "summary": "Create Trace",
+        "tags": [
+          "traces"
+        ]
+      }
+    },
+    "/api/v1/traces/{trace_id}": {
+      "get": {
+        "description": "GET /traces/{trace_id} – materialized trace view (state derived from events).",
+        "operationId": "get_trace_api_v1_traces__trace_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "trace_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "00000000-0000-0000-0000-000000000000"
+              ],
+              "format": "uuid",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "title": "Trace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TraceOut"
+                }
+              }
+            },
+            "description": "Trace materialized view"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Malformed request body or missing required field"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Trace not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Invalid request spec"
+          }
+        },
+        "summary": "Get Trace",
+        "tags": [
+          "traces"
+        ]
+      }
+    },
+    "/api/v1/traces/{trace_id}/audit": {
+      "get": {
+        "description": "GET /traces/{trace_id}/audit – deterministic audit packet (cached, C4 §6).",
+        "operationId": "get_audit_api_v1_traces__trace_id__audit_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "trace_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "00000000-0000-0000-0000-000000000000"
+              ],
+              "format": "uuid",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "title": "Trace Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Temporal slice for fact snapshot",
+            "in": "query",
+            "name": "as_of",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Temporal slice for fact snapshot",
+              "title": "As Of"
+            }
+          },
+          {
+            "description": "Audit packet view version",
+            "in": "query",
+            "name": "view_ver",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "description": "Audit packet view version",
+              "minimum": 1,
+              "title": "View Ver",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditOut"
+                }
+              }
+            },
+            "description": "Audit packet"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Malformed request body or missing required field"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Trace not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Invalid request spec"
+          }
+        },
+        "summary": "Get Audit",
+        "tags": [
+          "traces"
+        ]
+      }
+    },
+    "/api/v1/traces/{trace_id}/events": {
+      "post": {
+        "description": "POST /traces/{trace_id}/events – append an event (idempotent via idempotency_key).\n\nIdempotency: same idempotency_key → same event returned, no duplicate inserted.\nseq is monotonically increasing within a trace.",
+        "operationId": "append_event_api_v1_traces__trace_id__events_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "trace_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "00000000-0000-0000-0000-000000000000"
+              ],
+              "format": "uuid",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "title": "Trace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TraceEventIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TraceEventOut"
+                }
+              }
+            },
+            "description": "Event appended (idempotent)"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Malformed request body or missing required field"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Trace not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Invalid request spec"
+          }
+        },
+        "summary": "Append Event",
+        "tags": [
+          "traces"
+        ]
+      }
+    },
+    "/api/v1/traces/{trace_id}/replay": {
+      "get": {
+        "description": "GET /traces/{trace_id}/replay – reconstruct exact step sequence from events.",
+        "operationId": "get_replay_api_v1_traces__trace_id__replay_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "trace_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "00000000-0000-0000-0000-000000000000"
+              ],
+              "format": "uuid",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "title": "Trace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplayOut"
+                }
+              }
+            },
+            "description": "Replay step graph"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Malformed request body or missing required field"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Trace not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Invalid request spec"
+          }
+        },
+        "summary": "Get Replay",
+        "tags": [
+          "traces"
         ]
       }
     },

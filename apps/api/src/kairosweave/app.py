@@ -11,6 +11,7 @@ from kairosweave.api.routes import content as content_routes
 from kairosweave.api.routes import context as context_routes
 from kairosweave.api.routes import entity as entity_routes
 from kairosweave.api.routes import events, health
+from kairosweave.api.routes import traces as trace_routes
 from kairosweave.api.schemas import Problem
 from kairosweave.config import Settings
 from kairosweave.infra.blob import BlobStore, MinioAdapter
@@ -62,6 +63,13 @@ def _wire_follow_up_links(schema: dict[str, object]) -> None:
             "entity_id",
             "fetchEntityById",
         ),
+        (
+            "/api/v1/traces",
+            "post",
+            "get_trace_api_v1_traces__trace_id__get",
+            "trace_id",
+            "fetchTraceById",
+        ),
     )
     for path, method, operation_id, param_name, link_name in path_links:
         responses = paths.get(path, {}).get(method, {}).get("responses", {})
@@ -87,6 +95,10 @@ def _tighten_uuid_path_params(schema: dict[str, object]) -> None:
     for path, method, param_name in (
         ("/api/v1/content/{content_id}", "get", "content_id"),
         ("/api/v1/entity/{entity_id}", "get", "entity_id"),
+        ("/api/v1/traces/{trace_id}", "get", "trace_id"),
+        ("/api/v1/traces/{trace_id}/events", "post", "trace_id"),
+        ("/api/v1/traces/{trace_id}/replay", "get", "trace_id"),
+        ("/api/v1/traces/{trace_id}/audit", "get", "trace_id"),
     ):
         operation = paths.get(path, {}).get(method, {})
         if not isinstance(operation, dict):
@@ -207,6 +219,7 @@ def create_app(
     api.include_router(content_routes.router)
     api.include_router(entity_routes.router)
     api.include_router(context_routes.router)
+    api.include_router(trace_routes.router)
     app.include_router(api)
 
     # Problem shape for all 4xx/5xx – single error contract (TK02)

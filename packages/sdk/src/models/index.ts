@@ -1,5 +1,6 @@
 /* tslint:disable */
 /* eslint-disable */
+export * from './AuditOut';
 export * from './BundleEvidence';
 export * from './BundleItem';
 export * from './BundleNeighbor';
@@ -20,3 +21,10 @@ export * from './ModelFile';
 export * from './PrecedentSpec';
 export * from './Problem';
 export * from './ReadyzResponse';
+export * from './ReplayOut';
+export * from './ReplayStepOut';
+export * from './TraceCreateIn';
+export * from './TraceCreateOut';
+export * from './TraceEventIn';
+export * from './TraceEventOut';
+export * from './TraceOut';

@@ -1,0 +1,283 @@
+"""Trace API routes: C4 decision-trace ledger surface (N-C0-CONTRACT/C4§2).
+
+Endpoints:
+  POST /traces                      → create trace (201 + trace_id + traceparent)
+  POST /traces/{trace_id}/events    → append event (201 idempotent)
+  GET  /traces/{trace_id}           → materialized trace view
+  GET  /traces/{trace_id}/replay    → step graph reconstructed from events
+  GET  /traces/{trace_id}/audit     → deterministic audit packet
+
+Response matrix (pre-defined for contract freeze N-C0-CONTRACT):
+  201: created resource
+  200: existing resource / query result
+  400: malformed body / missing required field
+  404: trace_id not found
+  422: invalid request spec (schema rejection)
+  500: Problem envelope (unhandled)
+
+ADR-NS (N-C0-NS): trace_id here = C4 decision-trace UUID; NOT fact.source_run_id.
+"""
+
+from __future__ import annotations
+
+import logging
+from datetime import datetime
+from typing import Any
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from kairosweave.api.deps import get_trace_service
+from kairosweave.api.schemas import Problem
+from kairosweave.services.trace import TraceService
+from pydantic import BaseModel, Field
+
+log = logging.getLogger(__name__)
+
+router = APIRouter(prefix="/traces", tags=["traces"])
+
+# ---------------------------------------------------------------------------
+# Request / response schemas (stub; enriched in C4 implementation)
+# ---------------------------------------------------------------------------
+
+_PROBLEM = {"model": Problem}
+_RESPONSES: dict[int | str, dict[str, Any]] = {
+    400: {"description": "Malformed request body or missing required field", **_PROBLEM},
+    404: {"description": "Trace not found", **_PROBLEM},
+    422: {"description": "Invalid request spec", **_PROBLEM},
+}
+
+
+class TraceCreateIn(BaseModel):
+    """Create a decision trace (C4 §2). All three fields required."""
+
+    policy_id: str = Field(min_length=1, max_length=256)
+    policy_ver: int = Field(ge=1)
+    context_bundle_hash: str = Field(min_length=1, max_length=512)
+    traceparent: str | None = Field(None, description="W3C Trace Context traceparent header")
+
+
+class TraceCreateOut(BaseModel):
+    """201 response for POST /traces."""
+
+    id: UUID
+    policy_id: str
+    policy_ver: int
+    context_bundle_hash: str
+    traceparent: str | None
+    created_at: datetime
+
+
+class TraceEventIn(BaseModel):
+    """Append an event to a trace (C4 §2)."""
+
+    kind: str = Field(min_length=1, max_length=256)
+    payload: dict[str, Any] = Field(default_factory=dict)
+    idempotency_key: str = Field(min_length=1, max_length=512)
+
+
+class TraceEventOut(BaseModel):
+    """201 response for POST /traces/{trace_id}/events."""
+
+    trace_id: UUID
+    seq: int
+    kind: str
+    payload: dict[str, Any]
+    idempotency_key: str
+    recorded_at: datetime
+
+
+class TraceOut(BaseModel):
+    """200 response for GET /traces/{trace_id}."""
+
+    id: UUID
+    policy_id: str
+    policy_ver: int
+    context_bundle_hash: str
+    traceparent: str | None
+    created_at: datetime
+    event_count: int
+
+
+class ReplayStepOut(BaseModel):
+    """Single replay step (started/completed pair boundary)."""
+
+    kind: str
+    seq_from: int
+    seq_to: int
+    event_count: int
+
+
+class ReplayOut(BaseModel):
+    """200 response for GET /traces/{trace_id}/replay."""
+
+    trace_id: UUID
+    steps: list[ReplayStepOut]
+
+
+class AuditOut(BaseModel):
+    """200 response for GET /traces/{trace_id}/audit."""
+
+    trace_id: UUID
+    view_ver: int
+    why: dict[str, Any]
+    evidence: list[dict[str, Any]]
+    facts_as_of: list[dict[str, Any]]
+    writes: list[dict[str, Any]]
+    as_of: datetime
+
+
+# ---------------------------------------------------------------------------
+# Route handlers
+# ---------------------------------------------------------------------------
+
+
+@router.post(
+    "",
+    response_model=TraceCreateOut,
+    status_code=201,
+    responses={201: {"description": "Trace created"}, **_RESPONSES},
+)
+def create_trace(
+    body: TraceCreateIn,
+    svc: TraceService = Depends(get_trace_service),
+) -> TraceCreateOut:
+    """POST /traces – create a new decision trace (C4 §2).
+
+    Requires policy_id, policy_ver, context_bundle_hash; traceparent optional (W3C propagation).
+    Returns trace_id; use trace_id to append events.
+    """
+    try:
+        record = svc.create_trace(
+            policy_id=body.policy_id,
+            policy_ver=body.policy_ver,
+            context_bundle_hash=body.context_bundle_hash,
+            traceparent=body.traceparent,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return TraceCreateOut(
+        id=record.id,
+        policy_id=record.policy_id,
+        policy_ver=record.policy_ver,
+        context_bundle_hash=record.context_bundle_hash,
+        traceparent=record.traceparent,
+        created_at=record.created_at,
+    )
+
+
+@router.post(
+    "/{trace_id}/events",
+    response_model=TraceEventOut,
+    status_code=201,
+    responses={201: {"description": "Event appended (idempotent)"}, **_RESPONSES},
+)
+def append_event(
+    trace_id: UUID,
+    body: TraceEventIn,
+    svc: TraceService = Depends(get_trace_service),
+) -> TraceEventOut:
+    """POST /traces/{trace_id}/events – append an event (idempotent via idempotency_key).
+
+    Idempotency: same idempotency_key → same event returned, no duplicate inserted.
+    seq is monotonically increasing within a trace.
+    """
+    try:
+        event = svc.append_event(
+            trace_id=trace_id,
+            kind=body.kind,
+            payload=body.payload,
+            idempotency_key=body.idempotency_key,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return TraceEventOut(
+        trace_id=event.trace_id,
+        seq=event.seq,
+        kind=event.kind,
+        payload=event.payload,
+        idempotency_key=event.idempotency_key,
+        recorded_at=event.recorded_at,
+    )
+
+
+@router.get(
+    "/{trace_id}",
+    response_model=TraceOut,
+    responses={200: {"description": "Trace materialized view"}, **_RESPONSES},
+)
+def get_trace(
+    trace_id: UUID,
+    svc: TraceService = Depends(get_trace_service),
+) -> TraceOut:
+    """GET /traces/{trace_id} – materialized trace view (state derived from events)."""
+    try:
+        record = svc.get_trace(trace_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    events = svc.list_events(trace_id)
+    return TraceOut(
+        id=record.id,
+        policy_id=record.policy_id,
+        policy_ver=record.policy_ver,
+        context_bundle_hash=record.context_bundle_hash,
+        traceparent=record.traceparent,
+        created_at=record.created_at,
+        event_count=len(events),
+    )
+
+
+@router.get(
+    "/{trace_id}/replay",
+    response_model=ReplayOut,
+    responses={200: {"description": "Replay step graph"}, **_RESPONSES},
+)
+def get_replay(
+    trace_id: UUID,
+    svc: TraceService = Depends(get_trace_service),
+) -> ReplayOut:
+    """GET /traces/{trace_id}/replay – reconstruct exact step sequence from events."""
+    try:
+        steps = svc.get_replay(trace_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return ReplayOut(
+        trace_id=trace_id,
+        steps=[
+            ReplayStepOut(
+                kind=s.kind,
+                seq_from=s.seq_from,
+                seq_to=s.seq_to,
+                event_count=len(s.events),
+            )
+            for s in steps
+        ],
+    )
+
+
+@router.get(
+    "/{trace_id}/audit",
+    response_model=AuditOut,
+    responses={200: {"description": "Audit packet"}, **_RESPONSES},
+)
+def get_audit(
+    trace_id: UUID,
+    as_of: datetime | None = Query(None, description="Temporal slice for fact snapshot"),
+    view_ver: int = Query(1, ge=1, description="Audit packet view version"),
+    svc: TraceService = Depends(get_trace_service),
+) -> AuditOut:
+    """GET /traces/{trace_id}/audit – deterministic audit packet (cached, C4 §6)."""
+    try:
+        packet = svc.get_audit(trace_id, as_of=as_of, view_ver=view_ver)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return AuditOut(
+        trace_id=packet.trace_id,
+        view_ver=packet.view_ver,
+        why=packet.why,
+        evidence=packet.evidence,
+        facts_as_of=packet.facts_as_of,
+        writes=packet.writes,
+        as_of=packet.as_of,
+    )

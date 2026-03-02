@@ -359,6 +359,32 @@ sources = [
 ]
 outputs = [".cache/mise/web-smoke.stamp"]
 
+# ---------------------------------------------------------------------------
+# C4 trace bounded context: placeholder tasks (wired in Wave-1; impls in Wave-2/3)
+# ---------------------------------------------------------------------------
+
+[tasks."temporal:replay-test"]
+description = "Temporal workflow replay determinism gate (C4 §3) – stub until Wave-2 impl"
+depends = ["_deps-py"]
+run = [
+  "bash -c 'echo temporal:replay-test: SKIP – Temporal workflow impl pending Wave-2; exit 0'",
+  "mkdir -p .cache/mise",
+  "touch .cache/mise/temporal-replay-test.stamp"
+]
+sources = ["apps/api/src/kairosweave/temporal/**", "infra/temporal/**"]
+outputs = [".cache/mise/temporal-replay-test.stamp"]
+
+[tasks."worldmodel:test"]
+description = "World-model graph+embedding+simulation tests (C6) – stub until Wave-6 impl"
+depends = ["_deps-py"]
+run = [
+  "bash -c 'echo worldmodel:test: SKIP – world model impl pending Wave-6; exit 0'",
+  "mkdir -p .cache/mise",
+  "touch .cache/mise/worldmodel-test.stamp"
+]
+sources = ["apps/api/src/kairosweave/worldmodel/**"]
+outputs = [".cache/mise/worldmodel-test.stamp"]
+
 [tasks.verify]
 description = "full fast verification DAG"
 run = [
@@ -366,6 +392,7 @@ run = [
   { tasks = ["lint", "type", "unit", "db-migrate-check", "sdk:lint", "sdk:check", "sdk:drift", "web:build"] },
   { tasks = ["pre-commit"] },
   { tasks = ["smoke", "openapi:check", "api-contract", "e2e-smoke", "web:smoke"] },
+  { tasks = ["temporal:replay-test", "worldmodel:test"] },
   "mkdir -p .cache/mise",
   "touch .cache/mise/verify.stamp",
   "echo verify:ok"

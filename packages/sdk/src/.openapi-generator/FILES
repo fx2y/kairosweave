@@ -3,8 +3,10 @@ apis/ContextApi.ts
 apis/EntityApi.ts
 apis/EventsApi.ts
 apis/SystemApi.ts
+apis/TracesApi.ts
 apis/index.ts
 index.ts
+models/AuditOut.ts
 models/BundleEvidence.ts
 models/BundleItem.ts
 models/BundleNeighbor.ts
@@ -25,5 +27,12 @@ models/ModelFile.ts
 models/PrecedentSpec.ts
 models/Problem.ts
 models/ReadyzResponse.ts
+models/ReplayOut.ts
+models/ReplayStepOut.ts
+models/TraceCreateIn.ts
+models/TraceCreateOut.ts
+models/TraceEventIn.ts
+models/TraceEventOut.ts
+models/TraceOut.ts
 models/index.ts
 runtime.ts

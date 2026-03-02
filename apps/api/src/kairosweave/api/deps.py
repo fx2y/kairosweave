@@ -21,6 +21,10 @@ from kairosweave.services.entity import EntityCommandService
 from kairosweave.services.events import EventService
 from kairosweave.services.fact import FactIngestService
 from kairosweave.services.mention import MentionService
+from kairosweave.services.trace import TraceService
+from kairosweave.temporal.ports import NoopWorkflowAdapter
+from kairosweave.trace.ports import FakeAuditAdapter, FakeTraceStore
+from kairosweave.worldmodel.ports import FakeWorldModelAdapter
 from sqlalchemy.orm import Session
 
 
@@ -80,3 +84,26 @@ def get_entity_service(
 
 def get_context_service(session: Session = Depends(get_session)) -> ContextService:
     return ContextService(fact_repo=FactRepository(session))
+
+
+# ---------------------------------------------------------------------------
+# C4 trace bounded context (N-C0-DI): stub factories; replaced with DB repo impls in C4.
+# FakeTraceStore + FakeAuditAdapter are in-memory – sufficient for Wave-1 bootstrapping.
+# ---------------------------------------------------------------------------
+
+
+def get_trace_service(request: Request) -> TraceService:  # noqa: ARG001
+    """DI factory for TraceService; swapped for real repo adapters in C4 (N-C0-DI)."""
+    store = FakeTraceStore()
+    audit = FakeAuditAdapter(store)
+    return TraceService(store=store, audit=audit)
+
+
+def get_workflow_adapter(request: Request) -> NoopWorkflowAdapter:  # noqa: ARG001
+    """DI factory for WorkflowPort; replaced with real Temporal client adapter in C4."""
+    return NoopWorkflowAdapter()
+
+
+def get_worldmodel_adapter(request: Request) -> FakeWorldModelAdapter:  # noqa: ARG001
+    """DI factory for WorldModelPort; replaced with real graph adapter in C6."""
+    return FakeWorldModelAdapter()

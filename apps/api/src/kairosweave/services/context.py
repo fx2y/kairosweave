@@ -232,7 +232,11 @@ class ContextService:
         *,
         as_of: datetime | None,
     ) -> tuple[list[UUID], str | None]:
-        """Resolve trace_id(source_run_id) into seed ids plus a lexical anchor."""
+        """Resolve PrecedentSpec.trace_id (= fact.source_run_id) into seed ids + lexical anchor.
+
+        ADR-NS (N-C0-NS): trace_id here is source_run_id (run cohort grouping), NOT a C4
+        decision-trace id. The C4 /traces API introduces a distinct TraceRecord.id.
+        """
         if trace_id is None:
             return [], None
         records = self._facts.list_by_source_run_id(trace_id, as_of=as_of)
