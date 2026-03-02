@@ -1,20 +1,20 @@
 # ADR 002: Immutable Evidence & Contract-First Entity Resolution
 
 ## 1. Context & Mandates
-Systemizes learnings from `spec-0` databases (`00-learnings`, `02-htn`, `02-tasks`, `02-tutorial`). 
+Systemizes learnings from `spec-0` databases (`00-learnings`, `02-htn`, `02-tasks`, `02-tutorial`).
 **Core Doctrine:** Deterministic artifacts, immutable evidence, `mise`-only execution, zero manual toolchains, pure-function extraction.
 
 ## 2. Constraints & Decisions (The Law)
 - **Execution (C1-C8, D1-D11):** `fnox` secret injection only. Zero ad-hoc `uv`/`pnpm`/`pytest` paths. Fast-path: `uv`+`ruff`, `pnpm`+`biome`.
-- **Topology (C9, D12):** Strict mono-root (`apps/api/**`, `apps/web/**`, `packages/sdk/**`). Root scripts deleted. 
-- **Contracts (C4-C5, D7-D8):** OpenAPI is SoT. Live runtime mapped exactly via Schemathesis fuzzing. Drift is fatal. 
+- **Topology (C9, D12):** Strict mono-root (`apps/api/**`, `apps/web/**`, `packages/sdk/**`). Root scripts deleted.
+- **Contracts (C4-C5, D7-D8):** OpenAPI is SoT. Live runtime mapped exactly via Schemathesis fuzzing. Drift is fatal.
 - **DB Spine (C11, D16-D18):** `pg18-trixie` + `pgvector` + `pg_trgm`. JSONB for payloads (`content.meta`, `entity.props`), typed columns for query keys. Alembic conventions locked. Op.execute invisible to autogen; explicit `create_index` mandatory.
 
 ## 3. Architecture Deep-Dive
 
 ### A. Immutable Content Ingest (CY1A)
 - **Idempotency:** SHA-256 identity. `ON CONFLICT DO NOTHING` + CTE fetch.
-- **Rule (TK07-TK09):** Hash is identity. Immutability > convenience. Never PATCH/DELETE content. 
+- **Rule (TK07-TK09):** Hash is identity. Immutability > convenience. Never PATCH/DELETE content.
 - **Receipts:** Every mutation -> append-only event (`DomainEvent` + hash).
 
 **ST07: Idempotent content upsert**
@@ -24,9 +24,9 @@ ON CONFLICT (sha256) DO UPDATE SET meta = content.meta || EXCLUDED.meta RETURNIN
 ```
 
 ### B. Entity Resolution & Merging (CY1B)
-- **Model:** `Schema.org` constrained (`@context`, `@type`). 
-- **Resolver (TK10):** Deterministic exact match (`canonical_key`) outranks fuzzy fallback (`pg_trgm` score). 
-- **Merge (TK11):** Merge is redirect, not delete. 
+- **Model:** `Schema.org` constrained (`@context`, `@type`).
+- **Resolver (TK10):** Deterministic exact match (`canonical_key`) outranks fuzzy fallback (`pg_trgm` score).
+- **Merge (TK11):** Merge is redirect, not delete.
 
 **ST12: Merge as redirect**
 ```python

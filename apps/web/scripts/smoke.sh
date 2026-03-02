@@ -13,9 +13,12 @@ curl -fsS "${WEB_URL}/" >"${html_file}"
 grep -Fq "Contract-first evidence graph." "${html_file}"
 grep -Fq "System Health" "${html_file}"
 grep -Fq "Entity Search" "${html_file}"
+grep -Fq "Context Bundle" "${html_file}"
 
 health_calls="$(grep -Fc 'GET /healthz HTTP/1.1" 200 OK' .cache/mise/api.log || true)"
 search_calls="$(grep -Fc 'GET /api/v1/entity/search?q=example HTTP/1.1" 200 OK' .cache/mise/api.log || true)"
+context_calls="$(grep -Fc 'POST /api/v1/context HTTP/1.1" 200 OK' .cache/mise/api.log || true)"
 
 [ "${health_calls}" -ge 2 ]
 [ "${search_calls}" -ge 1 ]
+[ "${context_calls}" -ge 1 ]

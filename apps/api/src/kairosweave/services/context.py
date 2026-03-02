@@ -130,9 +130,7 @@ class ContextService:
         if cursor:
             try:
                 cur_score, cur_upper_ts, cur_id = dec_cursor(cursor)
-                upper_nullable, _ = self._facts._fetch_fact_epochs(
-                    [fid for fid, _ in candidates]
-                )
+                upper_nullable, _ = self._facts._fetch_fact_epochs([fid for fid, _ in candidates])
                 candidates = [
                     (fid, score)
                     for fid, score in candidates
@@ -176,13 +174,19 @@ class ContextService:
                 neighbors = self._fetch_neighbors(fid)
 
             channel_debug = weights.as_debug() if debug else {}
-            items.append(BundleItem(
-                fact_id=fid,
-                score=score,
-                channels={k_: v for k_, v in channel_debug.items() if k_ != "version"},
-                evidence=evidence_models,
-                neighbors=neighbors,
-            ))
+            items.append(
+                BundleItem(
+                    fact_id=fid,
+                    score=score,
+                    channels={
+                        k_: v
+                        for k_, v in channel_debug.items()
+                        if k_ != "version" and isinstance(v, float)
+                    },
+                    evidence=evidence_models,
+                    neighbors=neighbors,
+                )
+            )
 
         # Encode next cursor from last item in page (N615/ST318)
         next_cursor: str | None = None
@@ -209,8 +213,7 @@ class ContextService:
 
         rows = self._facts._session.execute(
             _text(
-                "SELECT content_id::text, span, strength"
-                " FROM fact_evidence WHERE fact_id = :fid"
+                "SELECT content_id::text, span, strength FROM fact_evidence WHERE fact_id = :fid"
             ),
             {"fid": str(fact_id)},
         ).fetchall()
@@ -224,12 +227,9 @@ class ContextService:
         from sqlalchemy import text as _text
 
         rows = self._facts._session.execute(
-            _text(
-                "SELECT dst, rel, weight FROM fact_rel WHERE src = :fid LIMIT 20"
-            ),
+            _text("SELECT dst, rel, weight FROM fact_rel WHERE src = :fid LIMIT 20"),
             {"fid": str(fact_id)},
         ).fetchall()
         return [
-            BundleNeighbor(fact_id=UUID(str(r[0])), rel=str(r[1]), weight=float(r[2]))
-            for r in rows
+            BundleNeighbor(fact_id=UUID(str(r[0])), rel=str(r[1]), weight=float(r[2])) for r in rows
         ]

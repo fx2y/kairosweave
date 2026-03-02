@@ -1,15 +1,21 @@
-"""Fact repository: temporal read/write seams for the fact plane (N221/N222/N411/N413/N422/N521-N525)."""
+"""Fact repository: temporal read/write seams for the fact plane.
+
+Covers N221/N222/N411/N413/N422/N521-N525.
+"""
 
 from __future__ import annotations
 
 import json
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 from kairosweave.infra.db.models import FactEvidenceRecord, FactRecord, FactRelRecord
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
+
+if TYPE_CHECKING:
+    from kairosweave.domain.ranking import RankWeights
 
 
 class FactRepository:
@@ -499,7 +505,7 @@ class FactRepository:
         self,
         q_text: str | None = None,
         q_emb: list[float] | None = None,
-        weights: "RankWeights | None" = None,  # type: ignore[name-defined]
+        weights: RankWeights | None = None,
         seed_ids: list[UUID] | None = None,
         top_k: int = 50,
         fuz_threshold: float = 0.3,
@@ -521,7 +527,7 @@ class FactRepository:
         Sort: score DESC, upper(valid_range) DESC NULLS LAST, id ASC (TK306).
         Channels with missing inputs (q_text=None → lex+fuz skipped; q_emb=None → sem skipped).
         """
-        from kairosweave.domain.ranking import DEFAULT_WEIGHTS, RankWeights as _RW  # local import avoids circular
+        from kairosweave.domain.ranking import DEFAULT_WEIGHTS, RankWeights as _RW  # noqa: I001,PLC0415
 
         w: _RW = weights if weights is not None else DEFAULT_WEIGHTS
 
@@ -536,7 +542,7 @@ class FactRepository:
             sem_raw = dict(self.find_candidates_sem(q_emb, top_k))
 
         # Struct seeds: union of all text/vector candidates + caller-supplied seeds
-        struct_seeds = list({*lex_raw, *fuz_raw, *sem_raw, *(seed_ids or [])})
+        struct_seeds: list[UUID] = list({*lex_raw, *fuz_raw, *sem_raw, *(seed_ids or [])})
         struct_raw = dict(self.find_candidates_struct(struct_seeds, struct_depth, top_k))
 
         all_ids: set[UUID] = {*lex_raw, *fuz_raw, *sem_raw, *struct_raw}

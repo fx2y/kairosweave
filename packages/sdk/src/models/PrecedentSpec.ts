@@ -16,7 +16,7 @@ import { mapValues } from '../runtime';
 /**
  * Query spec for POST /precedent (N611/C3E4).
  *
- * One of fact_id, trace_id, or q must be supplied.
+ * One of fact_id, trace_id, or q may be supplied; all-None returns empty bundle.
  * time_decay_weight/edge_pref_weight: bias knobs layered on top of DEFAULT_WEIGHTS.
  * @export
  * @interface PrecedentSpec

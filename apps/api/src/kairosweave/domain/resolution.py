@@ -89,7 +89,7 @@ def validate_judge_edge(raw: str) -> JudgeEdgePayload:
     except (ValueError, AttributeError) as exc:
         raise JudgeEdgeError(f"src/dst must be valid UUIDs: {exc}") from exc
 
-    if not isinstance(data["confidence"], (int, float)):
+    if not isinstance(data["confidence"], int | float):
         raise JudgeEdgeError("confidence must be a number")
 
     reason = data.get("reason", {})

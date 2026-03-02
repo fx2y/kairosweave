@@ -101,7 +101,7 @@ def validate_raw(raw: str) -> FactPayload:
         raise FactExtractionError("invalidAt must be a string or null", retryable=False)
     if not isinstance(data["mentions"], list):
         raise FactExtractionError("mentions must be an array", retryable=False)
-    if not isinstance(data["confidence"], (int, float)):
+    if not isinstance(data["confidence"], int | float):
         raise FactExtractionError("confidence must be a number", retryable=False)
     if not isinstance(data["evidence_spans"], list):
         raise FactExtractionError("evidence_spans must be an array", retryable=False)

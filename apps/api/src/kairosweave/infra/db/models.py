@@ -23,6 +23,7 @@ from sqlalchemy import (
     String,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy import (
     UUID as SAUUID,
@@ -171,6 +172,14 @@ class FactRecord(Base):
         Index("fact_fts_gin", "fts", postgresql_using="gin"),
         # btree on status (N211/N2112)
         Index("ix_fact_status", "status"),
+        # HNSW cosine index for sem channel (N511/D18); partial WHERE emb IS NOT NULL
+        Index(
+            "fact_emb_hnsw",
+            "emb",
+            postgresql_using="hnsw",
+            postgresql_ops={"emb": "vector_cosine_ops"},
+            postgresql_where=text("emb IS NOT NULL"),
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(
@@ -243,11 +252,11 @@ class FactEvidenceRecord(Base):
         primary_key=True,
         nullable=False,
     )
-    content_id: Mapped[UUID | None] = mapped_column(
+    content_id: Mapped[UUID] = mapped_column(
         SAUUID(as_uuid=True),
         ForeignKey("content.id", name="fk_fact_evidence_content_id_content"),
         primary_key=True,
-        nullable=True,
+        nullable=False,
     )
     span: Mapped[dict[str, Any]] = mapped_column(JSONB, primary_key=True, nullable=False)
     strength: Mapped[float] = mapped_column(Float, nullable=False, server_default="1.0")

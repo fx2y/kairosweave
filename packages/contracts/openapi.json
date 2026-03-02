@@ -642,7 +642,7 @@
         "type": "object"
       },
       "PrecedentSpec": {
-        "description": "Query spec for POST /precedent (N611/C3E4).\n\nOne of fact_id, trace_id, or q must be supplied.\ntime_decay_weight/edge_pref_weight: bias knobs layered on top of DEFAULT_WEIGHTS.",
+        "description": "Query spec for POST /precedent (N611/C3E4).\n\nOne of fact_id, trace_id, or q may be supplied; all-None returns empty bundle.\ntime_decay_weight/edge_pref_weight: bias knobs layered on top of DEFAULT_WEIGHTS.",
         "properties": {
           "as_of": {
             "anyOf": [
@@ -970,6 +970,16 @@
             },
             "description": "Deterministic context bundle"
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Malformed request body"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -1011,6 +1021,16 @@
               }
             },
             "description": "Precedent bundle via query core"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Malformed request body"
           },
           "422": {
             "content": {

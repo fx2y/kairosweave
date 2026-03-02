@@ -6,13 +6,13 @@ paths: ["src/**", "infra/**", "docker-compose*.yml"]
 
 - **SoC STRICTNESS**:
   - `src/api/`: FASTAPI. Thin. HTTP translation, I/O validation. NEVER touch `SQLAlchemy` directly (use Depends injected Services). Maps exceptions to 400/422 (Problem schema). `500`s = FATAL.
-  - `src/domain/`: PURE LOGIC. Event clock. Pure fns (e.g., `RegexExtractor`). 
+  - `src/domain/`: PURE LOGIC. Event clock. Pure fns (e.g., `RegexExtractor`).
   - `src/infra/`: IO & DB. `SQLAlchemy` repos.
-- **DB MODELS**: 
+- **DB MODELS**:
   - `infra/db/__init__.py` re-exports all models.
   - `alembic/env.py` imports `kairosweave.infra.db` ONCE to avoid `Table already defined` errors.
 - **DB SCHEMA**:
-  - JSONB > JSON. 
+  - JSONB > JSON.
   - Model `__table_args__` indices MUST match Alembic `op.create_index` (no raw `op.execute` for indices).
 - **ROUTING RULES**:
   - Exact match (`/search`) BEFORE path params (`/{id}`).

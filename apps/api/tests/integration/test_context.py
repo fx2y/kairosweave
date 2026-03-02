@@ -216,9 +216,10 @@ def test_precedent_with_free_query(client: TestClient, db_session: Session) -> N
 
 
 def test_precedent_requires_anchor(client: TestClient) -> None:
-    """PrecedentSpec without fact_id, trace_id, or q returns 422 (N613)."""
+    """All-None PrecedentSpec → 200 empty bundle (N613/schemathesis-compat)."""
     resp = client.post("/api/v1/context/precedent", json={"k": 5})
-    assert resp.status_code == 422
+    assert resp.status_code == 200
+    assert resp.json()["items"] == []
 
 
 def test_precedent_with_fact_id(client: TestClient, db_session: Session) -> None:

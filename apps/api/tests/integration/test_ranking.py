@@ -307,9 +307,7 @@ def test_stable_tie_break_is_deterministic(db_session: Session) -> None:
     repo = FactRepository(db_session)
     run = uuid.uuid4()
     # Insert facts with identical assertions (same lex/fuz score) but different timestamps
-    f_early = _make_fact(
-        repo, "identical assertion for tie break", _ts(0), upper=_ts(5), run=run
-    )
+    f_early = _make_fact(repo, "identical assertion for tie break", _ts(0), upper=_ts(5), run=run)
     f_late = _make_fact(
         repo, "identical assertion for tie break", _ts(0), upper=_ts(10), run=uuid.uuid4()
     )
@@ -337,10 +335,7 @@ def test_time_gist_index_in_explain(db_session: Session) -> None:
     """EXPLAIN for valid_range @> query must reference fact_time_gist (N532/C3V2)."""
     db_session.execute(text("SET enable_seqscan = off"))
     plan = db_session.execute(
-        text(
-            "EXPLAIN SELECT id FROM fact"
-            " WHERE valid_range @> CAST(:ts AS timestamptz)"
-        ),
+        text("EXPLAIN SELECT id FROM fact WHERE valid_range @> CAST(:ts AS timestamptz)"),
         {"ts": "2025-01-01T00:00:00+00:00"},
     ).fetchall()
     plan_text = " ".join(str(r[0]) for r in plan)
@@ -351,10 +346,7 @@ def test_fts_gin_index_in_explain(db_session: Session) -> None:
     """EXPLAIN for fts @@ query must reference fact_fts_gin (N532/C3V2)."""
     db_session.execute(text("SET enable_seqscan = off"))
     plan = db_session.execute(
-        text(
-            "EXPLAIN SELECT id FROM fact"
-            " WHERE fts @@ websearch_to_tsquery('english', :q)"
-        ),
+        text("EXPLAIN SELECT id FROM fact WHERE fts @@ websearch_to_tsquery('english', :q)"),
         {"q": "machine learning"},
     ).fetchall()
     plan_text = " ".join(str(r[0]) for r in plan)
@@ -400,4 +392,3 @@ def test_hnsw_index_in_explain(db_session: Session) -> None:
     ).fetchall()
     plan_text = " ".join(str(r[0]) for r in plan)
     assert "fact_emb_hnsw" in plan_text, f"HNSW index not used: {plan_text}"
-

@@ -27,6 +27,7 @@ router = APIRouter(prefix="/context", tags=["context"])
     response_model=BundleOut,
     responses={
         200: {"description": "Deterministic context bundle"},
+        400: {"description": "Malformed request body"},
         422: {"description": "Invalid query spec"},
     },
 )
@@ -54,6 +55,7 @@ def context_bundle(
     response_model=BundleOut,
     responses={
         200: {"description": "Precedent bundle via query core"},
+        400: {"description": "Malformed request body"},
         422: {"description": "Invalid precedent spec (no anchor supplied)"},
     },
 )

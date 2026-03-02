@@ -30,9 +30,9 @@ def dec_cursor(cursor: str) -> tuple[float, float | None, str]:
         if not isinstance(parts, list) or len(parts) != 3:
             raise ValueError("cursor must encode a 3-element list")
         score, upper_ts, fact_id = parts
-        if not isinstance(score, (int, float)):
+        if not isinstance(score, int | float):
             raise ValueError("cursor score must be numeric")
-        if upper_ts is not None and not isinstance(upper_ts, (int, float)):
+        if upper_ts is not None and not isinstance(upper_ts, int | float):
             raise ValueError("cursor upper_ts must be numeric or null")
         if not isinstance(fact_id, str):
             raise ValueError("cursor fact_id must be a string")
@@ -41,9 +41,7 @@ def dec_cursor(cursor: str) -> tuple[float, float | None, str]:
         raise ValueError(f"invalid cursor: {exc}") from exc
 
 
-def cursor_predicate_params(
-    score: float, upper_ts: float | None, fact_id: str
-) -> dict[str, Any]:
+def cursor_predicate_params(score: float, upper_ts: float | None, fact_id: str) -> dict[str, Any]:
     """Return bind params for the stable cursor WHERE predicate (ST319).
 
     Tuple ordering matches ORDER BY: score DESC, upper_ts DESC NULLS LAST, id ASC.
@@ -66,6 +64,7 @@ def after_cursor(
     Sort: score DESC, upper_ts DESC NULLS LAST, id ASC.
     None upper_ts sorts last (open-ended facts appear after bounded in DESC order).
     """
+
     def _upper_key(ts: float | None) -> float:
         return ts if ts is not None else float("-inf")
 

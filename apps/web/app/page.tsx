@@ -1,4 +1,4 @@
-import { Configuration, EntityApi, SystemApi } from "@kairosweave/sdk";
+import { Configuration, ContextApi, EntityApi, SystemApi } from "@kairosweave/sdk";
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
@@ -24,8 +24,23 @@ async function searchEntities(q: string) {
   }
 }
 
+async function getContextBundle(q: string) {
+  try {
+    const api = new ContextApi(new Configuration({ basePath: API_BASE }));
+    return await api.contextBundleApiV1ContextPost({
+      bundleSpec: { q, k: 5, debug: true },
+    });
+  } catch {
+    return null;
+  }
+}
+
 export default async function HomePage() {
-  const [health, searchResult] = await Promise.all([getHealth(), searchEntities("example")]);
+  const [health, searchResult, contextBundle] = await Promise.all([
+    getHealth(),
+    searchEntities("example"),
+    getContextBundle("evidence"),
+  ]);
 
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-5xl flex-col gap-6 px-6 py-10 md:px-10">
@@ -37,8 +52,8 @@ export default async function HomePage() {
           Contract-first evidence graph.
         </h1>
         <p className="max-w-2xl text-sm text-[color:var(--muted-foreground)] md:text-base">
-          Live SDK calls from the Next App Router surface health and entity lookup from the same
-          OpenAPI snapshot used by backend verify gates.
+          Live SDK calls from the Next App Router surface health, entity lookup, and context bundles
+          from the same OpenAPI snapshot used by backend verify gates.
         </p>
       </header>
 
@@ -63,6 +78,24 @@ export default async function HomePage() {
           <CardContent>
             <pre className="overflow-x-auto rounded-md bg-[color:var(--muted)]/40 p-3 text-xs">
               {JSON.stringify(searchResult, null, 2)}
+            </pre>
+          </CardContent>
+        </Card>
+
+        <Card className="md:col-span-2">
+          <CardHeader>
+            <CardTitle>Context Bundle</CardTitle>
+            <CardDescription>
+              POST /api/v1/context — hybrid ranked facts ({contextBundle?.items?.length ?? 0} items)
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <pre className="overflow-x-auto rounded-md bg-[color:var(--muted)]/40 p-3 text-xs">
+              {JSON.stringify(
+                { items: contextBundle?.items?.length ?? 0, debug: contextBundle?.debug },
+                null,
+                2,
+              )}
             </pre>
           </CardContent>
         </Card>

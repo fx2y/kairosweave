@@ -215,7 +215,7 @@ class BundleSpec(BaseModel):
 class PrecedentSpec(BaseModel):
     """Query spec for POST /precedent (N611/C3E4).
 
-    One of fact_id, trace_id, or q must be supplied.
+    One of fact_id, trace_id, or q may be supplied; all-None returns empty bundle.
     time_decay_weight/edge_pref_weight: bias knobs layered on top of DEFAULT_WEIGHTS.
     """
 
@@ -229,10 +229,3 @@ class PrecedentSpec(BaseModel):
     include_neighbors: bool = False
     time_decay_weight: float = Field(0.20, ge=0.0, le=1.0)
     edge_pref_weight: float = Field(0.20, ge=0.0, le=1.0)
-
-    @model_validator(mode="after")
-    def _require_anchor(self) -> PrecedentSpec:
-        if self.fact_id is None and self.trace_id is None and self.q is None:
-            raise ValueError("PrecedentSpec requires at least one of: fact_id, trace_id, q")
-        return self
-
