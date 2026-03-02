@@ -1,25 +1,26 @@
-# ∇ KAIROSWEAVE: CORE MANDATES (v2)
+# ∇ KAIROSWEAVE: CORE MANDATES
 
 ## 0. METARULES
-- **ULTRA-TERSE**: No boilerplate. Density > verbosity.
-- **ZERO DRIFT**: Code = Schema = Docs. CI fails if anything is uncommitted/dirty.
+- **ULTRA-TERSE**: Density > verbosity. Assume expert reader.
+- **ZERO DRIFT**: Code=Schema=Docs. CI fails on uncommitted/dirty.
+- **APPEND-ONLY**: State is an event log. Merge=redirect. DO NOTHING on dup.
 
 ## 1. EXECUTION & SECRETS
-- **100% MISE**: `mise run <task>` ONLY. Direct `uv/pnpm/pytest` = FATAL.
-- **0 SECRETS**: NO `.env`. `fnox` ONLY. Secret blast radius contained to `fnox exec -- mise run <task>`.
+- **100% MISE**: `mise run <task>` ONLY. Direct `uv/pnpm/pytest`=FATAL.
+- **ZERO SECRETS**: No `.env`. `fnox exec` ONLY.
 - **CI PARITY**: CI strictly runs `mise run verify`. No bespoke workflows.
 
 ## 2. ABI & CONTRACTS
-- **CONTRACT = SOT**: OpenAPI snapshot committed. CI drift = FATAL.
-- **FUZZ PROOF**: `schemathesis` enforces 100% contract compliance. 500s are bugs. 400/422/201 must be explicitly documented.
-- **SDK COMMITTED**: `@kairosweave/sdk` output is version-controlled. `sdk:drift` checks hash idempotence.
+- **SOT CONTRACT**: OpenAPI snapshot committed. Drift=FATAL.
+- **FUZZ PROOF**: `schemathesis` enforces 100% compliance. 500=bug. 400/422/201 documented.
+- **COMMITTED SDK**: `@kairosweave/sdk` output tracked. `sdk:drift` checks idempotence.
 
 ## 3. STATE & DATA
-- **APPEND-ONLY**: Event clock center. Merge = redirect, no deletion. Duplicate ingest = `ON CONFLICT DO NOTHING`.
-- **JSONB MANDATE**: All flexible schemas (`meta`, `props`, `payload`) MUST use `JSONB` to enable `pgvector` and GIN indices.
-- **INFRA ISOLATION**: `pgvector`, MinIO, Temporal via `docker compose`. Ephemeral `testcontainers` for tests.
+- **JSONB MANDATE**: Flexible schemas (`meta`, `props`, `span`) MUST be `JSONB`.
+- **VECTOR/FTS**: `pgvector` HNSW (`<=>`), `pg_trgm` fuzzy, `websearch_to_tsquery`.
+- **DB ISOLATION**: Temporal/MinIO/pgvector via `compose`. Ephemeral `testcontainers` for tests.
 
 ## 4. CODEX HIERARCHY
-- `@.codex/rules/toolchain.md` (DAG, Formatting, TS/Python)
-- `@.codex/rules/backend.md` (Architecture, API/Domain/Infra SoC)
-- `@.codex/rules/testing.md` (Isolation, Fuzzing, Determinism)
+- `@.codex/rules/toolchain.md`: DAG, TS/Python limits.
+- `@.codex/rules/backend.md`: API/Domain/Infra SoC, DB invariants.
+- `@.codex/rules/testing.md`: Fuzzing, Determinism, Isolation.

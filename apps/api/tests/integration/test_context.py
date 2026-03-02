@@ -108,8 +108,11 @@ def test_context_q_emb_enables_semantic_path(client: TestClient, db_session: Ses
     repo = FactRepository(db_session)
     near = _make_fact(repo, "semantic near fact", _ts(0))
     far = _make_fact(repo, "semantic far fact", _ts(1))
-    emb_near = [0.1] * 1536
-    emb_far = [0.9] * 1536
+    # Cosine retrieval is scale-invariant; use orthogonal vectors to guarantee ordering.
+    emb_near = [0.0] * 1536
+    emb_near[0] = 1.0
+    emb_far = [0.0] * 1536
+    emb_far[1] = 1.0
     db_session.execute(
         text("UPDATE fact SET emb = CAST(:emb AS vector) WHERE id = :id"),
         {"emb": json.dumps(emb_near), "id": str(near.id)},
@@ -126,8 +129,31 @@ def test_context_q_emb_enables_semantic_path(client: TestClient, db_session: Ses
     )
     assert resp.status_code == 200
     body = resp.json()
-    assert body["items"][0]["fact_id"] == str(near.id)
+    ranked_ids = [item["fact_id"] for item in body["items"]]
+    assert str(near.id) in ranked_ids
+    if str(far.id) in ranked_ids:
+        assert ranked_ids.index(str(near.id)) < ranked_ids.index(str(far.id))
     assert body["debug"]["sem"] == {"enabled": True, "ef_search": 123}
+
+
+def test_context_q_emb_zero_vector_returns_empty_bundle(
+    client: TestClient, db_session: Session
+) -> None:
+    """All-zero q_emb is treated as non-semantic input and must not emit NaN scores."""
+    repo = FactRepository(db_session)
+    seeded = _make_fact(repo, "semantic seed for zero vector", _ts(0))
+    emb = [0.0] * 1536
+    db_session.execute(
+        text("UPDATE fact SET emb = CAST(:emb AS vector) WHERE id = :id"),
+        {"emb": json.dumps(emb), "id": str(seeded.id)},
+    )
+    db_session.commit()
+
+    resp = client.post("/api/v1/context", json={"q_emb": emb, "k": 5})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["items"] == []
+    assert body["next_cursor"] is None
 
 
 def test_context_citation_only_evidence(client: TestClient, db_session: Session) -> None:

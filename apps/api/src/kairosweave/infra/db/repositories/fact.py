@@ -6,6 +6,7 @@ Covers N221/N222/N411/N413/N422/N521-N525.
 from __future__ import annotations
 
 import json
+import math
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
@@ -357,6 +358,11 @@ class FactRepository:
     # N521: Lexical channel – FTS retrieval path
     # ------------------------------------------------------------------
 
+    @staticmethod
+    def _finite_scores(scores: dict[UUID, float]) -> dict[UUID, float]:
+        """Drop NaN/Inf channel values to keep score ABI always numeric."""
+        return {uid: score for uid, score in scores.items() if math.isfinite(score)}
+
     def find_candidates_lex(
         self,
         q_text: str,
@@ -407,6 +413,9 @@ class FactRepository:
         Filter: WHERE emb IS NOT NULL (facts without embedding are skipped).
         Call set_hnsw_ef_search() before invoking for accuracy tuning (N511).
         """
+        # Zero vectors make cosine distance undefined (NaN) in pgvector.
+        if not any(value != 0.0 for value in q_emb):
+            return []
         emb_str = f"[{','.join(str(v) for v in q_emb)}]"
         as_of_sql = " AND valid_range @> CAST(:as_of AS timestamptz)" if as_of else ""
         params: dict[str, Any] = {"emb": emb_str, "k": top_k}
@@ -424,7 +433,11 @@ class FactRepository:
             ),
             params,
         ).fetchall()
-        return [(UUID(str(r[0])), float(r[1])) for r in rows]
+        return [
+            (UUID(str(r[0])), float(r[1]))
+            for r in rows
+            if r[1] is not None and math.isfinite(float(r[1]))
+        ]
 
     # ------------------------------------------------------------------
     # N523: Fuzzy channel – trigram similarity fallback
@@ -612,17 +625,21 @@ class FactRepository:
         active_seeds = seed_ids or []
 
         if q_text:
-            lex_raw = dict(self.find_candidates_lex(q_text, top_k, as_of=as_of))
-            fuz_raw = dict(self.find_candidates_fuz(q_text, fuz_threshold, top_k, as_of=as_of))
+            lex_raw = self._finite_scores(
+                dict(self.find_candidates_lex(q_text, top_k, as_of=as_of))
+            )
+            fuz_raw = self._finite_scores(
+                dict(self.find_candidates_fuz(q_text, fuz_threshold, top_k, as_of=as_of))
+            )
         if q_emb:
             if ef_search is not None:
                 self.set_hnsw_ef_search(ef_search)
-            sem_raw = dict(self.find_candidates_sem(q_emb, top_k, as_of=as_of))
+            sem_raw = self._finite_scores(dict(self.find_candidates_sem(q_emb, top_k, as_of=as_of)))
 
         # Struct seeds: union of all text/vector candidates + caller-supplied seeds
         struct_seeds: list[UUID] = list({*lex_raw, *fuz_raw, *sem_raw, *active_seeds})
-        struct_raw = dict(
-            self.find_candidates_struct(struct_seeds, struct_depth, top_k, as_of=as_of)
+        struct_raw = self._finite_scores(
+            dict(self.find_candidates_struct(struct_seeds, struct_depth, top_k, as_of=as_of))
         )
 
         all_ids: set[UUID] = {*lex_raw, *fuz_raw, *sem_raw, *struct_raw}

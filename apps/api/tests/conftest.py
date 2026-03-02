@@ -12,7 +12,7 @@ from kairosweave.config import Settings
 from kairosweave.domain.events import DomainEvent
 from kairosweave.infra.db import EventRepository
 from kairosweave.services.seeding import seed_events
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.orm import Session, sessionmaker
 from testcontainers.postgres import PostgresContainer
@@ -85,6 +85,17 @@ def db_session_factory(db_connection: Connection) -> sessionmaker[Session]:
 @pytest.fixture()
 def db_session(db_session_factory: sessionmaker[Session]) -> Session:
     with db_session_factory() as session:
+        # Keep test-level outer transaction intact even when tests call session.commit().
+        session.begin_nested()
+
+        @event.listens_for(session, "after_transaction_end")
+        def _restart_savepoint(sess: Session, trans: object) -> None:
+            parent = getattr(trans, "parent", None)
+            is_nested = bool(getattr(trans, "nested", False))
+            parent_is_nested = bool(getattr(parent, "nested", False)) if parent else False
+            if is_nested and not parent_is_nested:
+                sess.begin_nested()
+
         yield session
 
 

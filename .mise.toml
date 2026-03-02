@@ -57,7 +57,8 @@ run = [
 description = "stop local infra"
 run = [
   "fnox exec -- docker compose -p kairosweave -f infra/compose/docker-compose.yml down -v --remove-orphans",
-  "fnox exec -- docker compose -f infra/temporal/docker-compose-postgres.yml down -v --remove-orphans"
+  "fnox exec -- docker compose -f infra/temporal/docker-compose-postgres.yml down -v --remove-orphans",
+  "rm -f .cache/mise/db-migrate.stamp .cache/mise/db-seed.stamp .cache/mise/smoke.stamp .cache/mise/e2e-smoke.stamp .cache/mise/web-smoke.stamp"
 ]
 
 [tasks.reset]
