@@ -77,6 +77,196 @@
         "title": "Body_ingest_content_api_v1_content_post",
         "type": "object"
       },
+      "BundleEvidence": {
+        "description": "Citation-backed evidence span (N614/TK310): content_id+span mandatory.",
+        "properties": {
+          "content_id": {
+            "format": "uuid",
+            "title": "Content Id",
+            "type": "string"
+          },
+          "span": {
+            "additionalProperties": true,
+            "title": "Span",
+            "type": "object"
+          },
+          "strength": {
+            "default": 1.0,
+            "title": "Strength",
+            "type": "number"
+          }
+        },
+        "required": [
+          "content_id",
+          "span"
+        ],
+        "title": "BundleEvidence",
+        "type": "object"
+      },
+      "BundleItem": {
+        "description": "Single ranked fact in a context bundle (N611/ST320).",
+        "properties": {
+          "channels": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Channels",
+            "type": "object"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/BundleEvidence"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "fact_id": {
+            "format": "uuid",
+            "title": "Fact Id",
+            "type": "string"
+          },
+          "neighbors": {
+            "items": {
+              "$ref": "#/components/schemas/BundleNeighbor"
+            },
+            "title": "Neighbors",
+            "type": "array"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          }
+        },
+        "required": [
+          "fact_id",
+          "score",
+          "channels"
+        ],
+        "title": "BundleItem",
+        "type": "object"
+      },
+      "BundleNeighbor": {
+        "description": "Struct-channel neighbor reference.",
+        "properties": {
+          "fact_id": {
+            "format": "uuid",
+            "title": "Fact Id",
+            "type": "string"
+          },
+          "rel": {
+            "title": "Rel",
+            "type": "string"
+          },
+          "weight": {
+            "title": "Weight",
+            "type": "number"
+          }
+        },
+        "required": [
+          "fact_id",
+          "rel",
+          "weight"
+        ],
+        "title": "BundleNeighbor",
+        "type": "object"
+      },
+      "BundleOut": {
+        "description": "Context bundle response (N611/HC4/C3E3).\n\nitems: ranked facts with citation-only evidence.\nnext_cursor: opaque pagination token; None when no more pages.\ndebug: optional channel weights map (C3V5).",
+        "properties": {
+          "debug": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Debug"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BundleItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "BundleOut",
+        "type": "object"
+      },
+      "BundleSpec": {
+        "description": "Query spec for POST /context (N611/ST320/C3E3).\n\nq: free-text query (optional when fact_id supplied for precedent).\nas_of: ISO-8601 timestamp; facts valid at this instant only.\nk: max results; hard cap 50 (HC4).\ncursor: opaque pagination token from BundleOut.next_cursor.\ndebug: emit channel breakdown in response (C3V5).\ninclude_neighbors: whether to expand struct neighbors in each item.",
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursor"
+          },
+          "debug": {
+            "default": false,
+            "title": "Debug",
+            "type": "boolean"
+          },
+          "include_neighbors": {
+            "default": false,
+            "title": "Include Neighbors",
+            "type": "boolean"
+          },
+          "k": {
+            "default": 20,
+            "maximum": 50.0,
+            "minimum": 1.0,
+            "title": "K",
+            "type": "integer"
+          },
+          "q": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Q"
+          }
+        },
+        "title": "BundleSpec",
+        "type": "object"
+      },
       "ClockResponse": {
         "properties": {
           "now": {
@@ -451,6 +641,100 @@
         "title": "HealthzResponse",
         "type": "object"
       },
+      "PrecedentSpec": {
+        "description": "Query spec for POST /precedent (N611/C3E4).\n\nOne of fact_id, trace_id, or q must be supplied.\ntime_decay_weight/edge_pref_weight: bias knobs layered on top of DEFAULT_WEIGHTS.",
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursor"
+          },
+          "debug": {
+            "default": false,
+            "title": "Debug",
+            "type": "boolean"
+          },
+          "edge_pref_weight": {
+            "default": 0.2,
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Edge Pref Weight",
+            "type": "number"
+          },
+          "fact_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fact Id"
+          },
+          "include_neighbors": {
+            "default": false,
+            "title": "Include Neighbors",
+            "type": "boolean"
+          },
+          "k": {
+            "default": 20,
+            "maximum": 50.0,
+            "minimum": 1.0,
+            "title": "K",
+            "type": "integer"
+          },
+          "q": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Q"
+          },
+          "time_decay_weight": {
+            "default": 0.2,
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Time Decay Weight",
+            "type": "number"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trace Id"
+          }
+        },
+        "title": "PrecedentSpec",
+        "type": "object"
+      },
       "Problem": {
         "description": "RFC 7807 error envelope – single contract for all 4xx/5xx.",
         "properties": {
@@ -658,6 +942,90 @@
         "summary": "Get Content",
         "tags": [
           "content"
+        ]
+      }
+    },
+    "/api/v1/context": {
+      "post": {
+        "description": "POST /context – deterministic hybrid context bundle (HC4/C3E3).\n\nReturns ranked facts with citation-only evidence spans and optional\nchannel score breakdown (debug=true). Supports cursor pagination (N615).",
+        "operationId": "context_bundle_api_v1_context_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BundleSpec"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BundleOut"
+                }
+              }
+            },
+            "description": "Deterministic context bundle"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Invalid query spec"
+          }
+        },
+        "summary": "Context Bundle",
+        "tags": [
+          "context"
+        ]
+      }
+    },
+    "/api/v1/context/precedent": {
+      "post": {
+        "description": "POST /context/precedent – precedent primitive on shared query core (C3E4).\n\nAccepts fact_id, trace_id, or free q. Applies time_decay_weight and\nedge_pref_weight bias on DEFAULT_WEIGHTS. Returns same BundleOut shape.",
+        "operationId": "precedent_bundle_api_v1_context_precedent_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrecedentSpec"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BundleOut"
+                }
+              }
+            },
+            "description": "Precedent bundle via query core"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Invalid precedent spec (no anchor supplied)"
+          }
+        },
+        "summary": "Precedent Bundle",
+        "tags": [
+          "context"
         ]
       }
     },

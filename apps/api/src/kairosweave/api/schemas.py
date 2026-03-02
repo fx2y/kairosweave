@@ -147,3 +147,92 @@ class EntitySearchItem(BaseModel):
 
 class EntitySearchResponse(BaseModel):
     results: list[EntitySearchItem]
+
+
+# ---------------------------------------------------------------------------
+# Bundle schemas: /context + /precedent ABI (N611/ST320/HC4/C3E3/C3E4)
+# ---------------------------------------------------------------------------
+
+
+class BundleEvidence(BaseModel):
+    """Citation-backed evidence span (N614/TK310): content_id+span mandatory."""
+
+    content_id: UUID
+    span: dict[str, Any]
+    strength: float = 1.0
+
+
+class BundleNeighbor(BaseModel):
+    """Struct-channel neighbor reference."""
+
+    fact_id: UUID
+    rel: str
+    weight: float
+
+
+class BundleItem(BaseModel):
+    """Single ranked fact in a context bundle (N611/ST320)."""
+
+    fact_id: UUID
+    score: float
+    channels: dict[str, float]  # breakdown: lex, sem, time, struct
+    evidence: list[BundleEvidence] = Field(default_factory=list)
+    neighbors: list[BundleNeighbor] = Field(default_factory=list)
+
+
+class BundleOut(BaseModel):
+    """Context bundle response (N611/HC4/C3E3).
+
+    items: ranked facts with citation-only evidence.
+    next_cursor: opaque pagination token; None when no more pages.
+    debug: optional channel weights map (C3V5).
+    """
+
+    items: list[BundleItem]
+    next_cursor: str | None = None
+    debug: dict[str, Any] | None = None
+
+
+class BundleSpec(BaseModel):
+    """Query spec for POST /context (N611/ST320/C3E3).
+
+    q: free-text query (optional when fact_id supplied for precedent).
+    as_of: ISO-8601 timestamp; facts valid at this instant only.
+    k: max results; hard cap 50 (HC4).
+    cursor: opaque pagination token from BundleOut.next_cursor.
+    debug: emit channel breakdown in response (C3V5).
+    include_neighbors: whether to expand struct neighbors in each item.
+    """
+
+    q: str | None = None
+    as_of: str | None = None
+    k: int = Field(20, ge=1, le=50)
+    cursor: str | None = None
+    debug: bool = False
+    include_neighbors: bool = False
+
+
+class PrecedentSpec(BaseModel):
+    """Query spec for POST /precedent (N611/C3E4).
+
+    One of fact_id, trace_id, or q must be supplied.
+    time_decay_weight/edge_pref_weight: bias knobs layered on top of DEFAULT_WEIGHTS.
+    """
+
+    fact_id: UUID | None = None
+    trace_id: str | None = None
+    q: str | None = None
+    as_of: str | None = None
+    k: int = Field(20, ge=1, le=50)
+    cursor: str | None = None
+    debug: bool = False
+    include_neighbors: bool = False
+    time_decay_weight: float = Field(0.20, ge=0.0, le=1.0)
+    edge_pref_weight: float = Field(0.20, ge=0.0, le=1.0)
+
+    @model_validator(mode="after")
+    def _require_anchor(self) -> PrecedentSpec:
+        if self.fact_id is None and self.trace_id is None and self.q is None:
+            raise ValueError("PrecedentSpec requires at least one of: fact_id, trace_id, q")
+        return self
+

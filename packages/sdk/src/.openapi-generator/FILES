@@ -1,9 +1,15 @@
 apis/ContentApi.ts
+apis/ContextApi.ts
 apis/EntityApi.ts
 apis/EventsApi.ts
 apis/SystemApi.ts
 apis/index.ts
 index.ts
+models/BundleEvidence.ts
+models/BundleItem.ts
+models/BundleNeighbor.ts
+models/BundleOut.ts
+models/BundleSpec.ts
 models/ClockResponse.ts
 models/ContentIngestResponse.ts
 models/ContentResponse.ts
@@ -16,6 +22,7 @@ models/EventCreate.ts
 models/EventView.ts
 models/HealthzResponse.ts
 models/ModelFile.ts
+models/PrecedentSpec.ts
 models/Problem.ts
 models/ReadyzResponse.ts
 models/index.ts

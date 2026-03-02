@@ -52,6 +52,7 @@ select = ["E", "F", "I", "B", "UP"]
 "apps/api/src/kairosweave/api/routes/health.py" = ["B008"]
 "apps/api/src/kairosweave/api/routes/content.py" = ["B008"]
 "apps/api/src/kairosweave/api/routes/entity.py" = ["B008"]
+"apps/api/src/kairosweave/api/routes/context.py" = ["B008"]
 
 [tool.pyright]
 venvPath = "."

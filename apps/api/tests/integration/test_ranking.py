@@ -1,4 +1,4 @@
-"""Hybrid retrieval ranking invariant tests (N531/ST324).
+"""Hybrid retrieval ranking invariant tests (N531/N532/ST324).
 
 Covers:
   - Each axis standalone: lex, sem, fuz, struct return non-empty results.
@@ -6,9 +6,10 @@ Covers:
     relative contribution (rank_corr_channel increases or stays equal).
   - Stable tie-break: deterministic sort order for equal-score facts (TK306).
   - find_hybrid: deterministic ranked output from combined channels.
+  - N532: Planner assertions for GiST/GIN/HNSW indexes with enable_seqscan=off.
 
 Reuse: db_session fixture + _insert helper pattern from test_fact_plane.py.
-Snippet: ST324 monotonic test pattern.
+Snippet: ST324 monotonic + A0192 planner test pattern.
 """
 
 from __future__ import annotations
@@ -19,8 +20,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-import pytest
-from kairosweave.domain.ranking import DEFAULT_WEIGHTS, RankWeights
+from kairosweave.domain.ranking import RankWeights
 from kairosweave.infra.db.repositories.fact import FactRepository
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -76,8 +76,6 @@ def test_sem_channel_returns_closest_vector(db_session: Session) -> None:
     db_session.flush()
 
     # Insert a fact with an explicit embedding via raw SQL (emb must match vector(1536))
-    import json as _json
-
     q_emb = [0.1] * 1536
     doc_emb = [0.1] * 1536  # identical → distance ≈ 0, similarity ≈ 1
     doc_emb_far = [0.0] * 1536
@@ -296,7 +294,6 @@ def test_monotonic_higher_struct_weight_expands_struct_candidates(db_session: Se
 
     # Struct-reachable neighbor's score (rank position) must not worsen with higher w_struct
     struct_ids_low = {fid for fid in ids_low if fid == neighbor.id}
-    struct_ids_high = {fid for fid in ids_high if fid == neighbor.id}
 
     # If neighbor was already in top results with low struct weight, high weight must keep it
     if struct_ids_low:
@@ -310,8 +307,12 @@ def test_stable_tie_break_is_deterministic(db_session: Session) -> None:
     repo = FactRepository(db_session)
     run = uuid.uuid4()
     # Insert facts with identical assertions (same lex/fuz score) but different timestamps
-    f_early = _make_fact(repo, "identical assertion for tie break", _ts(0), upper=_ts(5), run=run)
-    f_late = _make_fact(repo, "identical assertion for tie break", _ts(0), upper=_ts(10), run=uuid.uuid4())
+    f_early = _make_fact(
+        repo, "identical assertion for tie break", _ts(0), upper=_ts(5), run=run
+    )
+    f_late = _make_fact(
+        repo, "identical assertion for tie break", _ts(0), upper=_ts(10), run=uuid.uuid4()
+    )
     db_session.flush()
 
     results = repo.find_hybrid(q_text="identical assertion tie break", top_k=10)
@@ -324,3 +325,79 @@ def test_stable_tie_break_is_deterministic(db_session: Session) -> None:
         assert idx_late <= idx_early, (
             "fact with later upper bound must appear first when scores are tied (TK306)"
         )
+
+
+# ---------------------------------------------------------------------------
+# N532: Planner index assertions (C3V2) – GiST/GIN/HNSW (A0192 pattern)
+# TK312: seqscan must be off to get signal on small tables in CI.
+# ---------------------------------------------------------------------------
+
+
+def test_time_gist_index_in_explain(db_session: Session) -> None:
+    """EXPLAIN for valid_range @> query must reference fact_time_gist (N532/C3V2)."""
+    db_session.execute(text("SET enable_seqscan = off"))
+    plan = db_session.execute(
+        text(
+            "EXPLAIN SELECT id FROM fact"
+            " WHERE valid_range @> CAST(:ts AS timestamptz)"
+        ),
+        {"ts": "2025-01-01T00:00:00+00:00"},
+    ).fetchall()
+    plan_text = " ".join(str(r[0]) for r in plan)
+    assert "fact_time_gist" in plan_text, f"GiST index not used: {plan_text}"
+
+
+def test_fts_gin_index_in_explain(db_session: Session) -> None:
+    """EXPLAIN for fts @@ query must reference fact_fts_gin (N532/C3V2)."""
+    db_session.execute(text("SET enable_seqscan = off"))
+    plan = db_session.execute(
+        text(
+            "EXPLAIN SELECT id FROM fact"
+            " WHERE fts @@ websearch_to_tsquery('english', :q)"
+        ),
+        {"q": "machine learning"},
+    ).fetchall()
+    plan_text = " ".join(str(r[0]) for r in plan)
+    assert "fact_fts_gin" in plan_text, f"GIN index not used: {plan_text}"
+
+
+def test_hnsw_index_in_explain(db_session: Session) -> None:
+    """EXPLAIN for emb <=> ORDER BY must reference fact_emb_hnsw (N532/C3V2).
+
+    HNSW index requires a non-trivial row count; the partial index (WHERE emb IS NOT NULL)
+    means seqscan=off alone may not force HNSW on tiny tables. We insert a row with a real
+    embedding vector so the planner sees the partial index as non-empty.
+    """
+    import json as _json
+
+    repo = FactRepository(db_session)
+    emb = [0.1] * 1536
+    h = hashlib.sha256(b"hnsw_explain_probe").digest()
+    record, _ = repo.insert_fact(
+        assertion="hnsw explain probe",
+        norm_hash=h,
+        status="raw",
+        valid_range_lower=_ts(0),
+        valid_range_upper=None,
+        source_run_id=uuid.uuid4(),
+    )
+    db_session.execute(
+        text("UPDATE fact SET emb = CAST(:emb AS vector) WHERE id = :id"),
+        {"emb": _json.dumps(emb), "id": str(record.id)},
+    )
+    db_session.flush()
+
+    db_session.execute(text("SET enable_seqscan = off"))
+    plan = db_session.execute(
+        text(
+            "EXPLAIN SELECT id, emb <=> CAST(:emb AS vector) AS dist"
+            " FROM fact"
+            " WHERE emb IS NOT NULL"
+            " ORDER BY dist"
+            " LIMIT 10"
+        ),
+        {"emb": _json.dumps(emb)},
+    ).fetchall()
+    plan_text = " ".join(str(r[0]) for r in plan)
+    assert "fact_emb_hnsw" in plan_text, f"HNSW index not used: {plan_text}"
+

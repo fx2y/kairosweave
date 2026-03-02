@@ -16,6 +16,7 @@ from kairosweave.infra.db import (
     SessionFactory,
 )
 from kairosweave.services.content import ContentIngestService
+from kairosweave.services.context import ContextService
 from kairosweave.services.entity import EntityCommandService
 from kairosweave.services.events import EventService
 from kairosweave.services.fact import FactIngestService
@@ -75,3 +76,7 @@ def get_entity_service(
         event_repo=EventRepository(session),
         fuzzy_threshold=settings.entity_fuzzy_threshold,
     )
+
+
+def get_context_service(session: Session = Depends(get_session)) -> ContextService:
+    return ContextService(fact_repo=FactRepository(session))
