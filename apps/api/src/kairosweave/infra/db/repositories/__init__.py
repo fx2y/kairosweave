@@ -5,6 +5,7 @@ from kairosweave.infra.db.repositories.entity import EntityRepository
 from kairosweave.infra.db.repositories.events import EventRepository, PersistedEvent
 from kairosweave.infra.db.repositories.fact import FactRepository
 from kairosweave.infra.db.repositories.mention import MentionRepository
+from kairosweave.infra.db.repositories.trace import TraceRepository
 
 __all__ = [
     "ContentRepository",
@@ -13,4 +14,5 @@ __all__ = [
     "FactRepository",
     "MentionRepository",
     "PersistedEvent",
+    "TraceRepository",
 ]

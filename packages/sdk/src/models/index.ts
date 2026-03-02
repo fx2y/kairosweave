@@ -26,5 +26,6 @@ export * from './ReplayStepOut';
 export * from './TraceCreateIn';
 export * from './TraceCreateOut';
 export * from './TraceEventIn';
+export * from './TraceEventKind';
 export * from './TraceEventOut';
 export * from './TraceOut';

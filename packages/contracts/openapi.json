@@ -988,16 +988,19 @@
           "context_bundle_hash": {
             "maxLength": 512,
             "minLength": 1,
+            "pattern": "^[^\\x00]+$",
             "title": "Context Bundle Hash",
             "type": "string"
           },
           "policy_id": {
             "maxLength": 256,
             "minLength": 1,
+            "pattern": "^[^\\x00]+$",
             "title": "Policy Id",
             "type": "string"
           },
           "policy_ver": {
+            "maximum": 9007199254740991.0,
             "minimum": 1.0,
             "title": "Policy Ver",
             "type": "integer"
@@ -1072,7 +1075,7 @@
         "type": "object"
       },
       "TraceEventIn": {
-        "description": "Append an event to a trace (C4 §2).",
+        "description": "Append an event to a trace (C4 §2).\n\nkind: must be a known TraceEventKind value (frozen allowlist; use payload.kind_detail for ext).",
         "properties": {
           "idempotency_key": {
             "maxLength": 512,
@@ -1081,10 +1084,8 @@
             "type": "string"
           },
           "kind": {
-            "maxLength": 256,
-            "minLength": 1,
-            "title": "Kind",
-            "type": "string"
+            "$ref": "#/components/schemas/TraceEventKind",
+            "description": "Canonical event kind from TraceEventKind allowlist"
           },
           "payload": {
             "additionalProperties": true,
@@ -1098,6 +1099,24 @@
         ],
         "title": "TraceEventIn",
         "type": "object"
+      },
+      "TraceEventKind": {
+        "description": "Canonical event kinds (C4 spec §5 minimal set). Extend payload.kind_detail, not this.",
+        "enum": [
+          "context.bundle.created",
+          "policy.eval.started",
+          "policy.eval.completed",
+          "exception.raised",
+          "exception.approved",
+          "exception.denied",
+          "tool.call.started",
+          "tool.call.completed",
+          "write.proposed",
+          "write.committed",
+          "outcome.observed"
+        ],
+        "title": "TraceEventKind",
+        "type": "string"
       },
       "TraceEventOut": {
         "description": "201 response for POST /traces/{trace_id}/events.",
@@ -1937,21 +1956,20 @@
             }
           },
           {
-            "description": "Temporal slice for fact snapshot",
+            "description": "Temporal slice for fact snapshot (ISO 8601)",
             "in": "query",
             "name": "as_of",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "format": "date-time",
                   "type": "string"
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "Temporal slice for fact snapshot",
+              "description": "Temporal slice for fact snapshot (ISO 8601)",
               "title": "As Of"
             }
           },

@@ -9,6 +9,8 @@ from kairosweave.infra.db.base import (
     ping_database,
 )
 from kairosweave.infra.db.models import (
+    ApprovalRecord,
+    AuditPacketCacheRecord,
     ContentRecord,
     EntityAliasRecord,
     EntityRecord,
@@ -18,6 +20,11 @@ from kairosweave.infra.db.models import (
     FactRecord,
     FactRelRecord,
     MentionRecord,
+    PolicyVersionRecord,
+    TraceEventRecord,
+    TraceRecord,
+    TraceStepRecord,
+    WriteEventLinkRecord,
 )
 from kairosweave.infra.db.repositories import (
     ContentRepository,
@@ -26,9 +33,12 @@ from kairosweave.infra.db.repositories import (
     FactRepository,
     MentionRepository,
     PersistedEvent,
+    TraceRepository,
 )
 
 __all__ = [
+    "ApprovalRecord",
+    "AuditPacketCacheRecord",
     "Base",
     "ContentRecord",
     "ContentRepository",
@@ -45,7 +55,13 @@ __all__ = [
     "MentionRecord",
     "MentionRepository",
     "PersistedEvent",
+    "PolicyVersionRecord",
     "SessionFactory",
+    "TraceEventRecord",
+    "TraceRecord",
+    "TraceRepository",
+    "TraceStepRecord",
+    "WriteEventLinkRecord",
     "build_engine",
     "build_session_factory",
     "get_session",

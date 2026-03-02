@@ -53,7 +53,7 @@ export interface CreateTraceApiV1TracesPostRequest {
 
 export interface GetAuditApiV1TracesTraceIdAuditGetRequest {
   traceId: string;
-  asOf?: Date | null;
+  asOf?: string | null;
   viewVer?: number;
 }
 
@@ -199,7 +199,7 @@ export class TracesApi extends runtime.BaseAPI {
     const queryParameters: any = {};
 
     if (requestParameters['asOf'] != null) {
-      queryParameters['as_of'] = (requestParameters['asOf'] as any).toISOString();
+      queryParameters['as_of'] = requestParameters['asOf'];
     }
 
     if (requestParameters['viewVer'] != null) {

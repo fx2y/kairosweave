@@ -32,6 +32,7 @@ models/ReplayStepOut.ts
 models/TraceCreateIn.ts
 models/TraceCreateOut.ts
 models/TraceEventIn.ts
+models/TraceEventKind.ts
 models/TraceEventOut.ts
 models/TraceOut.ts
 models/index.ts

@@ -17,6 +17,8 @@ from enum import StrEnum
 from typing import Any
 from uuid import UUID
 
+import jsonschema
+
 
 class TraceEventKind(StrEnum):
     """Canonical event kinds (C4 spec §5 minimal set). Extend payload.kind_detail, not this."""
@@ -32,6 +34,39 @@ class TraceEventKind(StrEnum):
     WRITE_PROPOSED = "write.proposed"
     WRITE_COMMITTED = "write.committed"
     OUTCOME_OBSERVED = "outcome.observed"
+
+
+# ---------------------------------------------------------------------------
+# Versioned event kind allowlist + payload schemas (N-C4-DOM-EVT / SN2)
+# Schemas are permissive (object + any additionalProperties) at v1;
+# tighten per kind as contracts solidify. Unknown kind → KeyError → 422.
+# ---------------------------------------------------------------------------
+
+_ANY_OBJECT: dict[str, Any] = {"type": "object"}
+
+SCHEMAS: dict[str, dict[str, Any]] = {f"{kind}@v1": _ANY_OBJECT for kind in TraceEventKind}
+
+
+class TraceEventValidationError(ValueError):
+    """Unknown kind / version or payload schema mismatch (N-C4-DOM-EVT)."""
+
+
+def validate_event(kind: str, ver: int, payload: dict[str, Any]) -> None:
+    """Pure gate: kind must be in SCHEMAS allowlist and payload must match schema.
+
+    Raises TraceEventValidationError for unknown kind@version or schema mismatch.
+    No IO; callers map this to 422.
+    """
+    key = f"{kind}@v{ver}"
+    schema = SCHEMAS.get(key)
+    if schema is None:
+        raise TraceEventValidationError(f"unknown event kind or version: {key!r}")
+    try:
+        jsonschema.validate(payload, schema)
+    except jsonschema.ValidationError as exc:
+        raise TraceEventValidationError(
+            f"payload schema mismatch for {key!r}: {exc.message}"
+        ) from exc
 
 
 @dataclass(frozen=True)
@@ -79,3 +114,36 @@ class AuditPacket:
     facts_as_of: list[dict[str, Any]]  # temporal snapshot at request time
     writes: list[dict[str, Any]]  # linked write events
     as_of: datetime
+
+
+# ---------------------------------------------------------------------------
+# Pure replay projector (N-C4-SVC-REPLAY / SN3 / S11)
+# Extracted from FakeTraceStore for reuse across real + fake adapters.
+# ---------------------------------------------------------------------------
+
+
+def group_steps(events: list[TraceEvent]) -> list[TraceStep]:
+    """Project ordered events into TraceStep boundaries (pure; no IO).
+
+    Groups events by started/completed pairs. Singleton events (no pair) are
+    emitted as single-event steps with seq_from == seq_to.
+    """
+    steps: list[TraceStep] = []
+    cur: TraceStep | None = None
+    for ev in events:
+        if ev.kind.endswith(".started"):
+            base = ev.kind[: -len(".started")]
+            cur = TraceStep(kind=base, seq_from=ev.seq, seq_to=ev.seq, events=[ev])
+        elif ev.kind.endswith(".completed") and cur is not None:
+            cur.events.append(ev)
+            cur.seq_to = ev.seq
+            steps.append(cur)
+            cur = None
+        elif cur is not None:
+            cur.events.append(ev)
+        else:
+            steps.append(TraceStep(kind=ev.kind, seq_from=ev.seq, seq_to=ev.seq, events=[ev]))
+    if cur is not None:
+        # singleton: started with no matching completed
+        steps.append(cur)
+    return steps

@@ -6,11 +6,13 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
+import sqlalchemy as sa
 from kairosweave.infra.db.base import Base
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     BIGINT,
     TEXT,
+    BigInteger,
     CheckConstraint,
     Computed,
     DateTime,
@@ -260,3 +262,191 @@ class FactEvidenceRecord(Base):
     )
     span: Mapped[dict[str, Any]] = mapped_column(JSONB, primary_key=True, nullable=False)
     strength: Mapped[float] = mapped_column(Float, nullable=False, server_default="1.0")
+
+
+# ---------------------------------------------------------------------------
+# Trace plane (N-C4-DB-MODEL / Wave-2)
+# ---------------------------------------------------------------------------
+
+_TRACE_STATUS_VALUES = ("running", "completed", "failed", "cancelled")
+_APPROVAL_DECISION_VALUES = ("approved", "denied")
+
+
+class TraceRecord(Base):
+    """Decision trace header – created once; extended via append-only trace_event (C4 §2)."""
+
+    __tablename__ = "trace"
+    __table_args__ = (
+        CheckConstraint(
+            f"status IN {_TRACE_STATUS_VALUES!r}",
+            name="ck_trace_status",
+        ),
+        Index("ix_trace_policy_id", "policy_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(
+        SAUUID(as_uuid=True),
+        primary_key=True,
+        server_default=func.gen_random_uuid(),
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    traceparent: Mapped[str | None] = mapped_column(TEXT, nullable=True)
+    actor_entity_id: Mapped[UUID | None] = mapped_column(SAUUID(as_uuid=True), nullable=True)
+    policy_id: Mapped[str] = mapped_column(TEXT, nullable=False)
+    policy_ver: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    context_bundle_hash: Mapped[str] = mapped_column(TEXT, nullable=False)
+    status: Mapped[str] = mapped_column(TEXT, nullable=False, server_default="running")
+
+
+class TraceEventRecord(Base):
+    """Append-only trace event; seq monotonically increasing per trace (C4 §2)."""
+
+    __tablename__ = "trace_event"
+    __table_args__ = (
+        UniqueConstraint("trace_id", "idempotency_key", name="uq_trace_event_ikey"),
+        Index("ix_trace_event_trace_id_ts", "trace_id", "ts"),
+        Index("ix_trace_event_kind", "kind"),
+        Index("ix_trace_event_payload_gin", "payload", postgresql_using="gin"),
+    )
+
+    trace_id: Mapped[UUID] = mapped_column(
+        SAUUID(as_uuid=True),
+        ForeignKey("trace.id", ondelete="CASCADE", name="fk_trace_event_trace_id_trace"),
+        primary_key=True,
+        nullable=False,
+    )
+    seq: Mapped[int] = mapped_column(BigInteger, primary_key=True, nullable=False)
+    ts: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    kind: Mapped[str] = mapped_column(TEXT, nullable=False)
+    idempotency_key: Mapped[str] = mapped_column(TEXT, nullable=False)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, server_default="{}")
+
+
+class TraceStepRecord(Base):
+    """Materialized replay step cache (pure-fn group_steps output) (N-C4-SVC-REPLAY)."""
+
+    __tablename__ = "trace_step"
+    __table_args__ = (
+        UniqueConstraint("trace_id", "ord", name="uq_trace_step_trace_ord"),
+        Index("ix_trace_step_trace_id", "trace_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(
+        SAUUID(as_uuid=True),
+        primary_key=True,
+        server_default=func.gen_random_uuid(),
+    )
+    trace_id: Mapped[UUID] = mapped_column(
+        SAUUID(as_uuid=True),
+        ForeignKey("trace.id", ondelete="CASCADE", name="fk_trace_step_trace_id_trace"),
+        nullable=False,
+    )
+    ord: Mapped[int] = mapped_column(Integer, nullable=False)
+    kind: Mapped[str] = mapped_column(TEXT, nullable=False)
+    seq_from: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    seq_to: Mapped[int] = mapped_column(BigInteger, nullable=False)
+
+
+class PolicyVersionRecord(Base):
+    """Versioned policy schema contracts (N-C4-DOM-EVT; kind@vN allowlist)."""
+
+    __tablename__ = "policy_version"
+    __table_args__ = (
+        UniqueConstraint("policy_id", "ver", name="uq_policy_version_policy_id_ver"),
+        Index("ix_policy_version_policy_id", "policy_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(
+        SAUUID(as_uuid=True),
+        primary_key=True,
+        server_default=func.gen_random_uuid(),
+    )
+    policy_id: Mapped[str] = mapped_column(TEXT, nullable=False)
+    ver: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    schema: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, server_default="{}")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class ApprovalRecord(Base):
+    """Separate approval envelope per exception lifecycle (C4 §5 / N-C4-DOM-APP)."""
+
+    __tablename__ = "approval"
+    __table_args__ = (
+        CheckConstraint(
+            f"decision IS NULL OR decision IN {_APPROVAL_DECISION_VALUES!r}",
+            name="ck_approval_decision",
+        ),
+        Index("ix_approval_trace_id_requested_at", "trace_id", "requested_at"),
+    )
+
+    id: Mapped[UUID] = mapped_column(
+        SAUUID(as_uuid=True),
+        primary_key=True,
+        server_default=func.gen_random_uuid(),
+    )
+    trace_id: Mapped[UUID] = mapped_column(
+        SAUUID(as_uuid=True),
+        ForeignKey("trace.id", ondelete="CASCADE", name="fk_approval_trace_id_trace"),
+        nullable=False,
+    )
+    requested_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    approver_entity_id: Mapped[UUID] = mapped_column(SAUUID(as_uuid=True), nullable=False)
+    decision: Mapped[str | None] = mapped_column(TEXT, nullable=True)
+    reason: Mapped[str | None] = mapped_column(TEXT, nullable=True)
+
+
+class WriteEventLinkRecord(Base):
+    """Links trace_event write entries to external resource identifiers (C4 §2)."""
+
+    __tablename__ = "write_event_link"
+    __table_args__ = (
+        # composite FK to trace_event(trace_id, seq) for cascade delete; DDL-enforced
+        sa.ForeignKeyConstraint(
+            ["trace_id", "event_seq"],
+            ["trace_event.trace_id", "trace_event.seq"],
+            ondelete="CASCADE",
+            name="fk_write_event_link_event",
+        ),
+    )
+
+    trace_id: Mapped[UUID] = mapped_column(
+        SAUUID(as_uuid=True),
+        ForeignKey("trace.id", ondelete="CASCADE", name="fk_write_event_link_trace_id_trace"),
+        primary_key=True,
+        nullable=False,
+    )
+    event_seq: Mapped[int] = mapped_column(BigInteger, primary_key=True, nullable=False)
+    resource_kind: Mapped[str] = mapped_column(TEXT, nullable=False)
+    resource_id: Mapped[str] = mapped_column(TEXT, nullable=False)
+
+
+class AuditPacketCacheRecord(Base):
+    """Cached audit packets keyed by (trace_id, view_ver) (C4 §6 / N-C4-DOM-APP)."""
+
+    __tablename__ = "audit_packet_cache"
+
+    trace_id: Mapped[UUID] = mapped_column(
+        SAUUID(as_uuid=True),
+        ForeignKey(
+            "trace.id",
+            ondelete="CASCADE",
+            name="fk_audit_packet_cache_trace_id_trace",
+        ),
+        primary_key=True,
+        nullable=False,
+    )
+    view_ver: Mapped[int] = mapped_column(Integer, primary_key=True, nullable=False)
+    as_of: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    packet: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    cached_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )

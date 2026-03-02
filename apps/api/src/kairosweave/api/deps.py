@@ -14,6 +14,7 @@ from kairosweave.infra.db import (
     FactRepository,
     MentionRepository,
     SessionFactory,
+    TraceRepository,
 )
 from kairosweave.services.content import ContentIngestService
 from kairosweave.services.context import ContextService
@@ -23,7 +24,6 @@ from kairosweave.services.fact import FactIngestService
 from kairosweave.services.mention import MentionService
 from kairosweave.services.trace import TraceService
 from kairosweave.temporal.ports import NoopWorkflowAdapter
-from kairosweave.trace.ports import FakeAuditAdapter, FakeTraceStore
 from kairosweave.worldmodel.ports import FakeWorldModelAdapter
 from sqlalchemy.orm import Session
 
@@ -87,16 +87,15 @@ def get_context_service(session: Session = Depends(get_session)) -> ContextServi
 
 
 # ---------------------------------------------------------------------------
-# C4 trace bounded context (N-C0-DI): stub factories; replaced with DB repo impls in C4.
-# FakeTraceStore + FakeAuditAdapter are in-memory – sufficient for Wave-1 bootstrapping.
+# C4 trace bounded context (N-C0-DI / Wave-2): real DB repo adapters.
+# TraceRepository implements both TraceStorePort + AuditPort (shared session).
 # ---------------------------------------------------------------------------
 
 
-def get_trace_service(request: Request) -> TraceService:  # noqa: ARG001
-    """DI factory for TraceService; swapped for real repo adapters in C4 (N-C0-DI)."""
-    store = FakeTraceStore()
-    audit = FakeAuditAdapter(store)
-    return TraceService(store=store, audit=audit)
+def get_trace_service(session: Session = Depends(get_session)) -> TraceService:
+    """DI factory for TraceService backed by real DB (N-C4-DB-REPO / N-C4-SVC-TRACE)."""
+    repo = TraceRepository(session)
+    return TraceService(store=repo, audit=repo)
 
 
 def get_workflow_adapter(request: Request) -> NoopWorkflowAdapter:  # noqa: ARG001

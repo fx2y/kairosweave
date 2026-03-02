@@ -12,7 +12,15 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from kairosweave.trace.domain import AuditPacket, TraceEvent, TraceRecord, TraceStep
+from kairosweave.trace.domain import (
+    SCHEMAS,
+    AuditPacket,
+    TraceEvent,
+    TraceEventValidationError,
+    TraceRecord,
+    TraceStep,
+    validate_event,
+)
 from kairosweave.trace.ports import AuditPort, TraceStorePort
 
 log = logging.getLogger(__name__)
@@ -58,12 +66,23 @@ class TraceService:
         kind: str,
         payload: dict[str, Any],
         idempotency_key: str,
+        ver: int = 1,
     ) -> TraceEvent:
-        """Append event; idempotent on idempotency_key. 404 if trace not found."""
+        """Append event; idempotent on idempotency_key. 404 if trace not found.
+
+        Soft payload validation: validates against SCHEMAS allowlist if kind@ver schema exists.
+        Route-level kind enforcement via TraceEventKind enum (primary guard).
+        """
         if self._store.get_trace(trace_id) is None:
             raise KeyError(f"trace {trace_id} not found")
         if not idempotency_key:
             raise ValueError("idempotency_key required")
+        # Defense-in-depth: validate payload for known kind@version schemas only
+        if f"{kind}@v{ver}" in SCHEMAS:
+            try:
+                validate_event(kind, ver, payload)
+            except TraceEventValidationError as exc:
+                raise ValueError(str(exc)) from exc
         return self._store.append_event(
             trace_id=trace_id,
             kind=kind,

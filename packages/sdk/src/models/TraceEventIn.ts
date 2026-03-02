@@ -13,8 +13,18 @@
  */
 
 import { mapValues } from '../runtime';
+import type { TraceEventKind } from './TraceEventKind';
+import {
+  TraceEventKindFromJSON,
+  TraceEventKindFromJSONTyped,
+  TraceEventKindToJSON,
+  TraceEventKindToJSONTyped,
+} from './TraceEventKind';
+
 /**
  * Append an event to a trace (C4 §2).
+ *
+ * kind: must be a known TraceEventKind value (frozen allowlist; use payload.kind_detail for ext).
  * @export
  * @interface TraceEventIn
  */
@@ -26,11 +36,11 @@ export interface TraceEventIn {
    */
   idempotencyKey: string;
   /**
-   *
-   * @type {string}
+   * Canonical event kind from TraceEventKind allowlist
+   * @type {TraceEventKind}
    * @memberof TraceEventIn
    */
-  kind: string;
+  kind: TraceEventKind;
   /**
    *
    * @type {{ [key: string]: any; }}
@@ -58,7 +68,7 @@ export function TraceEventInFromJSONTyped(json: any, ignoreDiscriminator: boolea
   }
   return {
     idempotencyKey: json['idempotency_key'],
-    kind: json['kind'],
+    kind: TraceEventKindFromJSON(json['kind']),
     payload: json['payload'] == null ? undefined : json['payload'],
   };
 }
@@ -77,7 +87,7 @@ export function TraceEventInToJSONTyped(
 
   return {
     idempotency_key: value['idempotencyKey'],
-    kind: value['kind'],
+    kind: TraceEventKindToJSON(value['kind']),
     payload: value['payload'],
   };
 }

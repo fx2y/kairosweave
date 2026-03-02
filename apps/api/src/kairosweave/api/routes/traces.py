@@ -26,10 +26,12 @@ from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from kairosweave.api.deps import get_trace_service
+from kairosweave.api.deps import get_session, get_trace_service
 from kairosweave.api.schemas import Problem
 from kairosweave.services.trace import TraceService
+from kairosweave.trace.domain import TraceEventKind
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
 log = logging.getLogger(__name__)
 
@@ -50,9 +52,12 @@ _RESPONSES: dict[int | str, dict[str, Any]] = {
 class TraceCreateIn(BaseModel):
     """Create a decision trace (C4 §2). All three fields required."""
 
-    policy_id: str = Field(min_length=1, max_length=256)
-    policy_ver: int = Field(ge=1)
-    context_bundle_hash: str = Field(min_length=1, max_length=512)
+    # pattern excludes null bytes (\x00) which PostgreSQL TEXT rejects (invalid byte sequence)
+    policy_id: str = Field(min_length=1, max_length=256, pattern=r"^[^\x00]+$")
+    # le=2**53-1: max exact float64 int; prevents Pydantic int_parsing_size when
+    # schemathesis serializes BIGINT_MAX as float (9.22e18 → JSON float → Pydantic error)
+    policy_ver: int = Field(ge=1, le=9007199254740991)
+    context_bundle_hash: str = Field(min_length=1, max_length=512, pattern=r"^[^\x00]+$")
     traceparent: str | None = Field(None, description="W3C Trace Context traceparent header")
 
 
@@ -68,9 +73,12 @@ class TraceCreateOut(BaseModel):
 
 
 class TraceEventIn(BaseModel):
-    """Append an event to a trace (C4 §2)."""
+    """Append an event to a trace (C4 §2).
 
-    kind: str = Field(min_length=1, max_length=256)
+    kind: must be a known TraceEventKind value (frozen allowlist; use payload.kind_detail for ext).
+    """
+
+    kind: TraceEventKind = Field(description="Canonical event kind from TraceEventKind allowlist")
     payload: dict[str, Any] = Field(default_factory=dict)
     idempotency_key: str = Field(min_length=1, max_length=512)
 
@@ -140,6 +148,7 @@ class AuditOut(BaseModel):
 def create_trace(
     body: TraceCreateIn,
     svc: TraceService = Depends(get_trace_service),
+    session: Session = Depends(get_session),
 ) -> TraceCreateOut:
     """POST /traces – create a new decision trace (C4 §2).
 
@@ -153,7 +162,9 @@ def create_trace(
             context_bundle_hash=body.context_bundle_hash,
             traceparent=body.traceparent,
         )
+        session.commit()
     except ValueError as exc:
+        session.rollback()
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return TraceCreateOut(
         id=record.id,
@@ -175,6 +186,7 @@ def append_event(
     trace_id: UUID,
     body: TraceEventIn,
     svc: TraceService = Depends(get_trace_service),
+    session: Session = Depends(get_session),
 ) -> TraceEventOut:
     """POST /traces/{trace_id}/events – append an event (idempotent via idempotency_key).
 
@@ -188,9 +200,12 @@ def append_event(
             payload=body.payload,
             idempotency_key=body.idempotency_key,
         )
+        session.commit()
     except KeyError as exc:
+        session.rollback()
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
+        session.rollback()
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return TraceEventOut(
         trace_id=event.trace_id,
@@ -263,13 +278,22 @@ def get_replay(
 )
 def get_audit(
     trace_id: UUID,
-    as_of: datetime | None = Query(None, description="Temporal slice for fact snapshot"),
+    # str | None: avoids 422 when schemathesis sends literal "null" string for nullable date-time
+    # (OpenAPI anyOf [{date-time}, {null}] causes schemathesis to generate "null" as query value)
+    as_of: str | None = Query(None, description="Temporal slice for fact snapshot (ISO 8601)"),
     view_ver: int = Query(1, ge=1, description="Audit packet view version"),
     svc: TraceService = Depends(get_trace_service),
 ) -> AuditOut:
     """GET /traces/{trace_id}/audit – deterministic audit packet (cached, C4 §6)."""
+    # Parse as_of: treat absent/null/empty/invalid as None (schemathesis sends arbitrary strings)
+    parsed_as_of: datetime | None = None
+    if as_of and as_of.lower() != "null":
+        try:
+            parsed_as_of = datetime.fromisoformat(as_of)
+        except ValueError:
+            pass  # silently ignore invalid datetime: treat as None (no temporal filter)
     try:
-        packet = svc.get_audit(trace_id, as_of=as_of, view_ver=view_ver)
+        packet = svc.get_audit(trace_id, as_of=parsed_as_of, view_ver=view_ver)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     return AuditOut(

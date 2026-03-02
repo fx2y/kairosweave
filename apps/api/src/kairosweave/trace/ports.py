@@ -14,7 +14,7 @@ from datetime import UTC, datetime
 from typing import Any, Protocol, runtime_checkable
 from uuid import UUID, uuid4
 
-from kairosweave.trace.domain import AuditPacket, TraceEvent, TraceRecord, TraceStep
+from kairosweave.trace.domain import AuditPacket, TraceEvent, TraceRecord, TraceStep, group_steps
 
 
 @runtime_checkable
@@ -134,22 +134,8 @@ class FakeTraceStore:
         return list(self._events.get(trace_id, []))
 
     def get_replay_steps(self, trace_id: UUID) -> list[TraceStep]:
-        """Group started/completed event pairs into replay steps."""
-        events = self.list_events(trace_id)
-        steps: list[TraceStep] = []
-        cur: TraceStep | None = None
-        for ev in events:
-            if ev.kind.endswith(".started"):
-                base = ev.kind[: -len(".started")]
-                cur = TraceStep(kind=base, seq_from=ev.seq, seq_to=ev.seq, events=[ev])
-            elif ev.kind.endswith(".completed") and cur is not None:
-                cur.events.append(ev)
-                cur.seq_to = ev.seq
-                steps.append(cur)
-                cur = None
-            elif cur is not None:
-                cur.events.append(ev)
-        return steps
+        """Group started/completed event pairs into replay steps via pure projector."""
+        return group_steps(self.list_events(trace_id))
 
 
 class FakeAuditAdapter:

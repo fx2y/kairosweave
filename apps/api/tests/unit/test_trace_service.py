@@ -97,9 +97,7 @@ class TestReplay:
     def test_replay_groups_started_completed(self) -> None:
         svc = make_svc()
         r = svc.create_trace(policy_id="p", policy_ver=1, context_bundle_hash="h")
-        svc.append_event(
-            trace_id=r.id, kind="tool.call.started", payload={}, idempotency_key="s1"
-        )
+        svc.append_event(trace_id=r.id, kind="tool.call.started", payload={}, idempotency_key="s1")
         svc.append_event(
             trace_id=r.id, kind="tool.call.completed", payload={}, idempotency_key="s2"
         )
