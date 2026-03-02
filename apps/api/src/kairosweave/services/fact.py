@@ -103,9 +103,7 @@ class FactIngestService:
         raw preview bounded to 256 chars to prevent large-blob events.
         """
         retryable = (
-            isinstance(error, FactExtractionError)
-            and error.retryable
-            and attempt < MAX_RETRIES
+            isinstance(error, FactExtractionError) and error.retryable and attempt < MAX_RETRIES
         )
         emit(
             "fact.extraction_failed",

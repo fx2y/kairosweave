@@ -219,9 +219,9 @@ def test_emit_failure_directly_no_fact_rows(db_session: Session) -> None:
     events = db_session.execute(
         text("SELECT payload FROM events WHERE stream = 'fact.extraction_failed'")
     ).fetchall()
-    assert any(
-        e[0].get("source_run_id") == str(run_id) for e in events
-    ), "emit_failure must emit event with correct source_run_id"
+    assert any(e[0].get("source_run_id") == str(run_id) for e in events), (
+        "emit_failure must emit event with correct source_run_id"
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -237,8 +237,7 @@ def test_fact_batch_atomicity_on_rollback(db_session: Session) -> None:
 
     run_id = uuid4()
     payloads = [
-        _make_payload(f"atomic-{i}-{run_id}", spans=[{"start": i, "end": i + 5}])
-        for i in range(3)
+        _make_payload(f"atomic-{i}-{run_id}", spans=[{"start": i, "end": i + 5}]) for i in range(3)
     ]
 
     records = []

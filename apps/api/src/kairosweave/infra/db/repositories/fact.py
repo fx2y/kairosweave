@@ -203,13 +203,13 @@ class FactRepository:
         Cap: limit=200 (TK307). Order: deterministic by f2.id.
         Reuse: set_limit pattern from entity.find_by_alias_fuzzy (A0106).
         """
-        # Build semantic gate clause (N4112)
+        # Build semantic gate clause (N4112); emb column is now vector(1536) per N511
         if q is not None and emb is not None:
-            sim_clause = "(f2.assertion % :q OR 1-(f2.emb::vector <=> :emb::vector) > :sem_min)"
+            sim_clause = "(f2.assertion % :q OR 1-(f2.emb <=> CAST(:emb AS vector)) > :sem_min)"
         elif q is not None:
             sim_clause = "f2.assertion % :q"
         elif emb is not None:
-            sim_clause = "1-(f2.emb::vector <=> :emb::vector) > :sem_min"
+            sim_clause = "1-(f2.emb <=> CAST(:emb AS vector)) > :sem_min"
         else:
             sim_clause = "TRUE"
 
@@ -295,3 +295,45 @@ class FactRepository:
             )
         ).fetchone()
         return row is None  # None = no cycle row found → graph is acyclic
+
+    # ------------------------------------------------------------------
+    # N511: Semantic channel – ef_search knob
+    # ------------------------------------------------------------------
+
+    def set_hnsw_ef_search(self, ef: int = 64) -> None:
+        """SET LOCAL hnsw.ef_search for current transaction (N511/ST314).
+
+        Must be called within an explicit transaction before semantic queries.
+        SET LOCAL scopes to current tx; rolled back automatically on tx end.
+        """
+        self._session.execute(text("SET LOCAL hnsw.ef_search = :ef"), {"ef": ef})
+
+    # ------------------------------------------------------------------
+    # N521: Lexical channel – FTS retrieval path
+    # ------------------------------------------------------------------
+
+    def find_candidates_lex(
+        self,
+        q_text: str,
+        top_k: int = 50,
+    ) -> list[tuple[UUID, float]]:
+        """Lexical candidate retrieval via FTS (N521/ST315/TK: pin english config).
+
+        Uses websearch_to_tsquery('english', ...) + ts_rank_cd on generated fts column.
+        english config must match to_tsvector config in generated column (TK).
+        Returns list of (fact_id, lex_score) ordered by score DESC; capped at top_k.
+        """
+        rows = self._session.execute(
+            text(
+                """
+                WITH q AS (SELECT websearch_to_tsquery('english', :qtxt) tsq)
+                SELECT f.id, ts_rank_cd(f.fts, q.tsq) lex
+                FROM fact f, q
+                WHERE f.fts @@ q.tsq
+                ORDER BY lex DESC
+                LIMIT :k
+                """
+            ),
+            {"qtxt": q_text, "k": top_k},
+        ).fetchall()
+        return [(UUID(str(r[0])), float(r[1])) for r in rows]

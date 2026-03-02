@@ -81,9 +81,7 @@ def validate_judge_edge(raw: str) -> JudgeEdgePayload:
 
     rel = data["rel"]
     if rel not in JUDGE_REL_ALLOWLIST:
-        raise JudgeEdgeError(
-            f"rel {rel!r} not in allowlist {sorted(JUDGE_REL_ALLOWLIST)}"
-        )
+        raise JudgeEdgeError(f"rel {rel!r} not in allowlist {sorted(JUDGE_REL_ALLOWLIST)}")
 
     try:
         src = UUID(str(data["src"]))

@@ -7,6 +7,7 @@ from typing import Any
 from uuid import UUID
 
 from kairosweave.infra.db.base import Base
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     BIGINT,
     TEXT,
@@ -195,8 +196,8 @@ class FactRecord(Base):
         Computed("to_tsvector('english', coalesce(assertion, ''))", persisted=True),
         nullable=True,
     )
-    # vector(1536) stored as float array until pgvector Column type is wired
-    emb: Mapped[list[float] | None] = mapped_column(ARRAY(Float), nullable=True)
+    # N511: vector(1536) wired via pgvector SA type; HNSW index in migration 0007
+    emb: Mapped[list[float] | None] = mapped_column(Vector(1536), nullable=True)
 
 
 class FactRelRecord(Base):
