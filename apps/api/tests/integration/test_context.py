@@ -12,6 +12,7 @@ Reuse: client fixture from conftest + _make_fact helper pattern.
 from __future__ import annotations
 
 import hashlib
+import json
 import uuid
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
@@ -65,7 +66,7 @@ def test_context_empty_db_returns_empty_bundle(client: TestClient) -> None:
 
 
 def test_context_debug_emits_channel_breakdown(client: TestClient, db_session: Session) -> None:
-    """debug=True emits channel weights in response (C3V5)."""
+    """debug=True emits per-item contributions + bundle diagnostics (C3V5)."""
     repo = FactRepository(db_session)
     _make_fact(repo, "debug channel test fact", _ts(0))
     db_session.commit()
@@ -75,11 +76,58 @@ def test_context_debug_emits_channel_breakdown(client: TestClient, db_session: S
     body = resp.json()
     assert body["debug"] is not None
     debug = body["debug"]
-    # Must include all four weight keys (HC5)
-    assert "w_lex" in debug
-    assert "w_sem" in debug
-    assert "w_time" in debug
-    assert "w_struct" in debug
+    weights = debug["weights"]
+    assert "w_lex" in weights
+    assert "w_sem" in weights
+    assert "w_time" in weights
+    assert "w_struct" in weights
+    first = body["items"][0]
+    assert set(first["channels"]) == {"lex", "sem", "time", "struct"}
+    assert abs(sum(first["channels"].values()) - first["score"]) < 1e-9
+
+
+def test_context_as_of_filters_out_of_slice(client: TestClient, db_session: Session) -> None:
+    """as_of must suppress facts whose valid_range excludes the requested instant."""
+    repo = FactRepository(db_session)
+    _make_fact(repo, "as of filtered out", _ts(0), upper=_ts(5))
+    kept = _make_fact(repo, "as of kept fact", _ts(0), upper=_ts(15))
+    db_session.commit()
+
+    resp = client.post(
+        "/api/v1/context",
+        json={"q": "as of", "k": 10, "as_of": _ts(10).isoformat()},
+    )
+    assert resp.status_code == 200
+    ids = {item["fact_id"] for item in resp.json()["items"]}
+    assert str(kept.id) in ids
+    assert len(ids) == 1
+
+
+def test_context_q_emb_enables_semantic_path(client: TestClient, db_session: Session) -> None:
+    """q_emb + ef_search must reach the semantic channel via the public ABI."""
+    repo = FactRepository(db_session)
+    near = _make_fact(repo, "semantic near fact", _ts(0))
+    far = _make_fact(repo, "semantic far fact", _ts(1))
+    emb_near = [0.1] * 1536
+    emb_far = [0.9] * 1536
+    db_session.execute(
+        text("UPDATE fact SET emb = CAST(:emb AS vector) WHERE id = :id"),
+        {"emb": json.dumps(emb_near), "id": str(near.id)},
+    )
+    db_session.execute(
+        text("UPDATE fact SET emb = CAST(:emb AS vector) WHERE id = :id"),
+        {"emb": json.dumps(emb_far), "id": str(far.id)},
+    )
+    db_session.commit()
+
+    resp = client.post(
+        "/api/v1/context",
+        json={"q_emb": emb_near, "ef_search": 123, "k": 5, "debug": True},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["items"][0]["fact_id"] == str(near.id)
+    assert body["debug"]["sem"] == {"enabled": True, "ef_search": 123}
 
 
 def test_context_citation_only_evidence(client: TestClient, db_session: Session) -> None:
@@ -240,8 +288,24 @@ def test_precedent_with_fact_id(client: TestClient, db_session: Session) -> None
     assert "items" in body
 
 
+def test_precedent_with_trace_id(client: TestClient, db_session: Session) -> None:
+    """trace_id resolves against fact.source_run_id and reuses the same query core."""
+    repo = FactRepository(db_session)
+    run_id = uuid.uuid4()
+    traced = _make_fact(repo, "trace anchor precedent fact", _ts(0), run=run_id)
+    db_session.commit()
+
+    resp = client.post(
+        "/api/v1/context/precedent",
+        json={"trace_id": str(run_id), "k": 5},
+    )
+    assert resp.status_code == 200
+    ids = {item["fact_id"] for item in resp.json()["items"]}
+    assert str(traced.id) in ids
+
+
 def test_precedent_debug_emits_weights(client: TestClient, db_session: Session) -> None:
-    """Precedent with debug=True emits channel weights (C3V5)."""
+    """Precedent with debug=True emits bundle diagnostics (C3V5)."""
     repo = FactRepository(db_session)
     _make_fact(repo, "precedent debug weights fact", _ts(0))
     db_session.commit()
@@ -253,5 +317,5 @@ def test_precedent_debug_emits_weights(client: TestClient, db_session: Session) 
     assert resp.status_code == 200
     debug = resp.json().get("debug")
     assert debug is not None
-    assert "w_time" in debug
-    assert "w_struct" in debug
+    assert "w_time" in debug["weights"]
+    assert "w_struct" in debug["weights"]

@@ -16,7 +16,8 @@ import { mapValues } from '../runtime';
 /**
  * Query spec for POST /precedent (N611/C3E4).
  *
- * One of fact_id, trace_id, or q may be supplied; all-None returns empty bundle.
+ * One of fact_id, trace_id(source_run_id), q, or q_emb may be supplied;
+ * all-None returns empty bundle.
  * time_decay_weight/edge_pref_weight: bias knobs layered on top of DEFAULT_WEIGHTS.
  * @export
  * @interface PrecedentSpec
@@ -24,10 +25,10 @@ import { mapValues } from '../runtime';
 export interface PrecedentSpec {
   /**
    *
-   * @type {string}
+   * @type {Date}
    * @memberof PrecedentSpec
    */
-  asOf?: string | null;
+  asOf?: Date | null;
   /**
    *
    * @type {string}
@@ -46,6 +47,12 @@ export interface PrecedentSpec {
    * @memberof PrecedentSpec
    */
   edgePrefWeight?: number;
+  /**
+   *
+   * @type {number}
+   * @memberof PrecedentSpec
+   */
+  efSearch?: number | null;
   /**
    *
    * @type {string}
@@ -70,6 +77,12 @@ export interface PrecedentSpec {
    * @memberof PrecedentSpec
    */
   q?: string | null;
+  /**
+   *
+   * @type {Array<number>}
+   * @memberof PrecedentSpec
+   */
+  qEmb?: Array<number> | null;
   /**
    *
    * @type {number}
@@ -100,14 +113,16 @@ export function PrecedentSpecFromJSONTyped(json: any, ignoreDiscriminator: boole
     return json;
   }
   return {
-    asOf: json['as_of'] == null ? undefined : json['as_of'],
+    asOf: json['as_of'] == null ? undefined : new Date(json['as_of']),
     cursor: json['cursor'] == null ? undefined : json['cursor'],
     debug: json['debug'] == null ? undefined : json['debug'],
     edgePrefWeight: json['edge_pref_weight'] == null ? undefined : json['edge_pref_weight'],
+    efSearch: json['ef_search'] == null ? undefined : json['ef_search'],
     factId: json['fact_id'] == null ? undefined : json['fact_id'],
     includeNeighbors: json['include_neighbors'] == null ? undefined : json['include_neighbors'],
     k: json['k'] == null ? undefined : json['k'],
     q: json['q'] == null ? undefined : json['q'],
+    qEmb: json['q_emb'] == null ? undefined : json['q_emb'],
     timeDecayWeight: json['time_decay_weight'] == null ? undefined : json['time_decay_weight'],
     traceId: json['trace_id'] == null ? undefined : json['trace_id'],
   };
@@ -126,14 +141,16 @@ export function PrecedentSpecToJSONTyped(
   }
 
   return {
-    as_of: value['asOf'],
+    as_of: value['asOf'] === null ? null : (value['asOf'] as any)?.toISOString(),
     cursor: value['cursor'],
     debug: value['debug'],
     edge_pref_weight: value['edgePrefWeight'],
+    ef_search: value['efSearch'],
     fact_id: value['factId'],
     include_neighbors: value['includeNeighbors'],
     k: value['k'],
     q: value['q'],
+    q_emb: value['qEmb'],
     time_decay_weight: value['timeDecayWeight'],
     trace_id: value['traceId'],
   };

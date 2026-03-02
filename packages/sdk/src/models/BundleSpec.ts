@@ -16,11 +16,13 @@ import { mapValues } from '../runtime';
 /**
  * Query spec for POST /context (N611/ST320/C3E3).
  *
- * q: free-text query (optional when fact_id supplied for precedent).
+ * q: free-text query.
+ * q_emb: optional 1536-dim embedding; enables semantic retrieval without server embedder.
  * as_of: ISO-8601 timestamp; facts valid at this instant only.
+ * ef_search: optional per-request HNSW probe depth for semantic queries.
  * k: max results; hard cap 50 (HC4).
  * cursor: opaque pagination token from BundleOut.next_cursor.
- * debug: emit channel breakdown in response (C3V5).
+ * debug: emit per-item channel contributions + bundle diagnostics (C3V5).
  * include_neighbors: whether to expand struct neighbors in each item.
  * @export
  * @interface BundleSpec
@@ -28,10 +30,10 @@ import { mapValues } from '../runtime';
 export interface BundleSpec {
   /**
    *
-   * @type {string}
+   * @type {Date}
    * @memberof BundleSpec
    */
-  asOf?: string | null;
+  asOf?: Date | null;
   /**
    *
    * @type {string}
@@ -44,6 +46,12 @@ export interface BundleSpec {
    * @memberof BundleSpec
    */
   debug?: boolean;
+  /**
+   *
+   * @type {number}
+   * @memberof BundleSpec
+   */
+  efSearch?: number | null;
   /**
    *
    * @type {boolean}
@@ -62,6 +70,12 @@ export interface BundleSpec {
    * @memberof BundleSpec
    */
   q?: string | null;
+  /**
+   *
+   * @type {Array<number>}
+   * @memberof BundleSpec
+   */
+  qEmb?: Array<number> | null;
 }
 
 /**
@@ -80,12 +94,14 @@ export function BundleSpecFromJSONTyped(json: any, ignoreDiscriminator: boolean)
     return json;
   }
   return {
-    asOf: json['as_of'] == null ? undefined : json['as_of'],
+    asOf: json['as_of'] == null ? undefined : new Date(json['as_of']),
     cursor: json['cursor'] == null ? undefined : json['cursor'],
     debug: json['debug'] == null ? undefined : json['debug'],
+    efSearch: json['ef_search'] == null ? undefined : json['ef_search'],
     includeNeighbors: json['include_neighbors'] == null ? undefined : json['include_neighbors'],
     k: json['k'] == null ? undefined : json['k'],
     q: json['q'] == null ? undefined : json['q'],
+    qEmb: json['q_emb'] == null ? undefined : json['q_emb'],
   };
 }
 
@@ -102,11 +118,13 @@ export function BundleSpecToJSONTyped(
   }
 
   return {
-    as_of: value['asOf'],
+    as_of: value['asOf'] === null ? null : (value['asOf'] as any)?.toISOString(),
     cursor: value['cursor'],
     debug: value['debug'],
+    ef_search: value['efSearch'],
     include_neighbors: value['includeNeighbors'],
     k: value['k'],
     q: value['q'],
+    q_emb: value['qEmb'],
   };
 }

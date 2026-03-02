@@ -171,7 +171,7 @@
         "type": "object"
       },
       "BundleOut": {
-        "description": "Context bundle response (N611/HC4/C3E3).\n\nitems: ranked facts with citation-only evidence.\nnext_cursor: opaque pagination token; None when no more pages.\ndebug: optional channel weights map (C3V5).",
+        "description": "Context bundle response (N611/HC4/C3E3).\n\nitems: ranked facts with citation-only evidence.\nnext_cursor: opaque pagination token; None when no more pages.\ndebug: optional bundle-level diagnostics (weights, time-slice, semantic knobs).",
         "properties": {
           "debug": {
             "anyOf": [
@@ -211,11 +211,12 @@
         "type": "object"
       },
       "BundleSpec": {
-        "description": "Query spec for POST /context (N611/ST320/C3E3).\n\nq: free-text query (optional when fact_id supplied for precedent).\nas_of: ISO-8601 timestamp; facts valid at this instant only.\nk: max results; hard cap 50 (HC4).\ncursor: opaque pagination token from BundleOut.next_cursor.\ndebug: emit channel breakdown in response (C3V5).\ninclude_neighbors: whether to expand struct neighbors in each item.",
+        "description": "Query spec for POST /context (N611/ST320/C3E3).\n\nq: free-text query.\nq_emb: optional 1536-dim embedding; enables semantic retrieval without server embedder.\nas_of: ISO-8601 timestamp; facts valid at this instant only.\nef_search: optional per-request HNSW probe depth for semantic queries.\nk: max results; hard cap 50 (HC4).\ncursor: opaque pagination token from BundleOut.next_cursor.\ndebug: emit per-item channel contributions + bundle diagnostics (C3V5).\ninclude_neighbors: whether to expand struct neighbors in each item.",
         "properties": {
           "as_of": {
             "anyOf": [
               {
+                "format": "date-time",
                 "type": "string"
               },
               {
@@ -240,6 +241,19 @@
             "title": "Debug",
             "type": "boolean"
           },
+          "ef_search": {
+            "anyOf": [
+              {
+                "maximum": 1000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ef Search"
+          },
           "include_neighbors": {
             "default": false,
             "title": "Include Neighbors",
@@ -262,6 +276,24 @@
               }
             ],
             "title": "Q"
+          },
+          "q_emb": {
+            "anyOf": [
+              {
+                "items": {
+                  "maximum": 1.0,
+                  "minimum": -1.0,
+                  "type": "number"
+                },
+                "maxItems": 1536,
+                "minItems": 1536,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Q Emb"
           }
         },
         "title": "BundleSpec",
@@ -642,11 +674,12 @@
         "type": "object"
       },
       "PrecedentSpec": {
-        "description": "Query spec for POST /precedent (N611/C3E4).\n\nOne of fact_id, trace_id, or q may be supplied; all-None returns empty bundle.\ntime_decay_weight/edge_pref_weight: bias knobs layered on top of DEFAULT_WEIGHTS.",
+        "description": "Query spec for POST /precedent (N611/C3E4).\n\nOne of fact_id, trace_id(source_run_id), q, or q_emb may be supplied;\nall-None returns empty bundle.\ntime_decay_weight/edge_pref_weight: bias knobs layered on top of DEFAULT_WEIGHTS.",
         "properties": {
           "as_of": {
             "anyOf": [
               {
+                "format": "date-time",
                 "type": "string"
               },
               {
@@ -677,6 +710,19 @@
             "minimum": 0.0,
             "title": "Edge Pref Weight",
             "type": "number"
+          },
+          "ef_search": {
+            "anyOf": [
+              {
+                "maximum": 1000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ef Search"
           },
           "fact_id": {
             "anyOf": [
@@ -713,6 +759,24 @@
             ],
             "title": "Q"
           },
+          "q_emb": {
+            "anyOf": [
+              {
+                "items": {
+                  "maximum": 1.0,
+                  "minimum": -1.0,
+                  "type": "number"
+                },
+                "maxItems": 1536,
+                "minItems": 1536,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Q Emb"
+          },
           "time_decay_weight": {
             "default": 0.2,
             "maximum": 1.0,
@@ -723,6 +787,7 @@
           "trace_id": {
             "anyOf": [
               {
+                "format": "uuid",
                 "type": "string"
               },
               {
@@ -999,7 +1064,7 @@
     },
     "/api/v1/context/precedent": {
       "post": {
-        "description": "POST /context/precedent – precedent primitive on shared query core (C3E4).\n\nAccepts fact_id, trace_id, or free q. Applies time_decay_weight and\nedge_pref_weight bias on DEFAULT_WEIGHTS. Returns same BundleOut shape.",
+        "description": "POST /context/precedent – precedent primitive on shared query core (C3E4).\n\nAccepts fact_id, trace_id(source_run_id), free q, or q_emb. Applies\ntime_decay_weight and edge_pref_weight bias on DEFAULT_WEIGHTS.\nReturns same BundleOut shape.",
         "operationId": "precedent_bundle_api_v1_context_precedent_post",
         "requestBody": {
           "content": {
@@ -1040,7 +1105,7 @@
                 }
               }
             },
-            "description": "Invalid precedent spec (no anchor supplied)"
+            "description": "Invalid precedent spec"
           }
         },
         "summary": "Precedent Bundle",

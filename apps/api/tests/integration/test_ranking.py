@@ -110,6 +110,25 @@ def test_sem_channel_returns_closest_vector(db_session: Session) -> None:
     assert near_score > far_score
 
 
+def test_hybrid_sem_channel_applies_ef_search(db_session: Session) -> None:
+    """find_hybrid_hits must thread ef_search into SET LOCAL before sem retrieval."""
+    repo = FactRepository(db_session)
+    fact = _make_fact(repo, "semantic ef_search probe", _ts(0))
+    emb = [0.2] * 1536
+    db_session.flush()
+    db_session.execute(
+        text("UPDATE fact SET emb = CAST(:emb AS vector) WHERE id = :id"),
+        {"emb": f"[{','.join(str(v) for v in emb)}]", "id": str(fact.id)},
+    )
+    db_session.flush()
+
+    hits = repo.find_hybrid_hits(q_emb=emb, ef_search=123, top_k=5)
+    ef_search = db_session.execute(text("SHOW hnsw.ef_search")).scalar_one()
+
+    assert hits
+    assert ef_search == "123"
+
+
 # ---------------------------------------------------------------------------
 # N523: Fuzzy channel standalone
 # ---------------------------------------------------------------------------

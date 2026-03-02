@@ -72,7 +72,8 @@ def db_connection(db_engine: Engine) -> Connection:
     try:
         yield connection
     finally:
-        transaction.rollback()
+        if transaction.is_active:
+            transaction.rollback()
         connection.close()
 
 

@@ -10,12 +10,12 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
-from kairosweave.infra.db.models import FactEvidenceRecord, FactRecord, FactRelRecord
+from kairosweave.infra.db.models import FactRecord, FactRelRecord
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 if TYPE_CHECKING:
-    from kairosweave.domain.ranking import RankWeights
+    from kairosweave.domain.ranking import HybridHit, RankWeights
 
 
 class FactRepository:
@@ -152,6 +152,10 @@ class FactRepository:
     def get_by_id(self, fact_id: UUID) -> FactRecord | None:
         return self._session.get(FactRecord, fact_id)
 
+    @staticmethod
+    def _as_of_iso(as_of: datetime | None) -> str | None:
+        return as_of.isoformat() if as_of is not None else None
+
     def list_as_of(self, ts: datetime) -> list[FactRecord]:
         """Return facts whose valid_range @> ts; ordered by created_at, id (deterministic)."""
         return list(
@@ -182,12 +186,47 @@ class FactRepository:
             return []
         return list(self._session.scalars(select(FactRecord).where(FactRecord.id.in_(ids))).all())
 
-    def get_evidence(self, fact_id: UUID) -> list[FactEvidenceRecord]:
-        return list(
-            self._session.scalars(
-                select(FactEvidenceRecord).where(FactEvidenceRecord.fact_id == fact_id)
-            ).all()
+    def list_by_source_run_id(
+        self,
+        source_run_id: UUID,
+        *,
+        as_of: datetime | None = None,
+    ) -> list[FactRecord]:
+        """Return facts sharing a source_run_id; optionally time-sliced by valid_range."""
+        stmt = (
+            select(FactRecord)
+            .where(FactRecord.source_run_id == source_run_id)
+            .order_by(FactRecord.created_at, FactRecord.id)
         )
+        if as_of is not None:
+            stmt = stmt.where(text("valid_range @> CAST(:as_of AS timestamptz)")).params(
+                as_of=self._as_of_iso(as_of)
+            )
+        return list(self._session.scalars(stmt).all())
+
+    def get_evidence(self, fact_id: UUID) -> list[dict[str, Any]]:
+        """Fetch evidence via raw SQL; never ORM-load JSONB PK rows (C47)."""
+        rows = self._session.execute(
+            text("SELECT content_id::text, span, strength FROM fact_evidence WHERE fact_id = :fid"),
+            {"fid": str(fact_id)},
+        ).fetchall()
+        return [
+            {"content_id": str(r[0]) if r[0] else None, "span": r[1], "strength": float(r[2])}
+            for r in rows
+        ]
+
+    def get_neighbors(self, fact_id: UUID, *, limit: int = 20) -> list[tuple[UUID, str, float]]:
+        rows = self._session.execute(
+            text(
+                "SELECT dst, rel, weight"
+                " FROM fact_rel"
+                " WHERE src = :fid"
+                " ORDER BY weight DESC, dst ASC"
+                " LIMIT :lim"
+            ),
+            {"fid": str(fact_id), "lim": limit},
+        ).fetchall()
+        return [(UUID(str(r[0])), str(r[1]), float(r[2])) for r in rows]
 
     # ------------------------------------------------------------------
     # N411: Candidate generation – high-recall overlap + similarity
@@ -312,7 +351,7 @@ class FactRepository:
         Must be called within an explicit transaction before semantic queries.
         SET LOCAL scopes to current tx; rolled back automatically on tx end.
         """
-        self._session.execute(text("SET LOCAL hnsw.ef_search = :ef"), {"ef": ef})
+        self._session.execute(text(f"SET LOCAL hnsw.ef_search = {int(ef)}"))  # noqa: S608 - ef is validated int from app layer
 
     # ------------------------------------------------------------------
     # N521: Lexical channel – FTS retrieval path
@@ -322,6 +361,8 @@ class FactRepository:
         self,
         q_text: str,
         top_k: int = 50,
+        *,
+        as_of: datetime | None = None,
     ) -> list[tuple[UUID, float]]:
         """Lexical candidate retrieval via FTS (N521/ST315/TK: pin english config).
 
@@ -329,18 +370,22 @@ class FactRepository:
         english config must match to_tsvector config in generated column (TK).
         Returns list of (fact_id, lex_score) ordered by score DESC; capped at top_k.
         """
+        as_of_sql = " AND f.valid_range @> CAST(:as_of AS timestamptz)" if as_of else ""
+        params: dict[str, Any] = {"qtxt": q_text, "k": top_k}
+        if as_of is not None:
+            params["as_of"] = self._as_of_iso(as_of)
         rows = self._session.execute(
             text(
-                """
+                f"""
                 WITH q AS (SELECT websearch_to_tsquery('english', :qtxt) tsq)
                 SELECT f.id, ts_rank_cd(f.fts, q.tsq) lex
                 FROM fact f, q
-                WHERE f.fts @@ q.tsq
+                WHERE f.fts @@ q.tsq{as_of_sql}
                 ORDER BY lex DESC
                 LIMIT :k
                 """
             ),
-            {"qtxt": q_text, "k": top_k},
+            params,
         ).fetchall()
         return [(UUID(str(r[0])), float(r[1])) for r in rows]
 
@@ -352,6 +397,8 @@ class FactRepository:
         self,
         q_emb: list[float],
         top_k: int = 50,
+        *,
+        as_of: datetime | None = None,
     ) -> list[tuple[UUID, float]]:
         """Semantic candidate retrieval via HNSW cosine distance (N522).
 
@@ -361,17 +408,21 @@ class FactRepository:
         Call set_hnsw_ef_search() before invoking for accuracy tuning (N511).
         """
         emb_str = f"[{','.join(str(v) for v in q_emb)}]"
+        as_of_sql = " AND valid_range @> CAST(:as_of AS timestamptz)" if as_of else ""
+        params: dict[str, Any] = {"emb": emb_str, "k": top_k}
+        if as_of is not None:
+            params["as_of"] = self._as_of_iso(as_of)
         rows = self._session.execute(
             text(
-                """
+                f"""
                 SELECT id, 1.0 - (emb <=> CAST(:emb AS vector)) AS sim
                 FROM fact
-                WHERE emb IS NOT NULL
+                WHERE emb IS NOT NULL{as_of_sql}
                 ORDER BY emb <=> CAST(:emb AS vector)
                 LIMIT :k
                 """
             ),
-            {"emb": emb_str, "k": top_k},
+            params,
         ).fetchall()
         return [(UUID(str(r[0])), float(r[1])) for r in rows]
 
@@ -384,6 +435,8 @@ class FactRepository:
         q_text: str,
         threshold: float = 0.3,
         top_k: int = 50,
+        *,
+        as_of: datetime | None = None,
     ) -> list[tuple[UUID, float]]:
         """Fuzzy trigram candidate retrieval (N523/ST316/TK313).
 
@@ -394,17 +447,21 @@ class FactRepository:
         self._session.execute(
             text(f"SET LOCAL pg_trgm.similarity_threshold = {float(threshold)}"),  # noqa: S608 – threshold is a Python float literal
         )
+        as_of_sql = " AND valid_range @> CAST(:as_of AS timestamptz)" if as_of else ""
+        params: dict[str, Any] = {"qtxt": q_text, "k": top_k}
+        if as_of is not None:
+            params["as_of"] = self._as_of_iso(as_of)
         rows = self._session.execute(
             text(
-                """
+                f"""
                 SELECT id, similarity(assertion, :qtxt) sim
                 FROM fact
-                WHERE assertion % :qtxt
+                WHERE assertion % :qtxt{as_of_sql}
                 ORDER BY sim DESC
                 LIMIT :k
                 """
             ),
-            {"qtxt": q_text, "k": top_k},
+            params,
         ).fetchall()
         return [(UUID(str(r[0])), float(r[1])) for r in rows]
 
@@ -418,6 +475,8 @@ class FactRepository:
         depth: int = 2,
         top_k: int = 50,
         decay: float = 0.5,
+        *,
+        as_of: datetime | None = None,
     ) -> list[tuple[UUID, float]]:
         """Structural candidate expansion via recursive fact_rel traversal (N524).
 
@@ -432,27 +491,36 @@ class FactRepository:
             return []
         # Seeds are code-generated UUIDs only – no user input interpolated (C40 pattern).
         seeds_arr = "ARRAY[" + ",".join(f"'{s!s}'::uuid" for s in seed_ids) + "]::uuid[]"
+        as_of_walk_sql = " AND f.valid_range @> CAST(:as_of AS timestamptz)" if as_of else ""
+        as_of_out_sql = " AND fo.valid_range @> CAST(:as_of AS timestamptz)" if as_of else ""
         sql = f"""
             WITH RECURSIVE walk(id, hops, acc) AS (
                 SELECT r.dst, 1, r.weight
                 FROM fact_rel r
+                JOIN fact f ON f.id = r.dst
                 WHERE r.src = ANY({seeds_arr})
+                {as_of_walk_sql}
                 UNION ALL
                 SELECT r.dst, w.hops + 1, w.acc * r.weight * :decay
                 FROM walk w
                 JOIN fact_rel r ON r.src = w.id
+                JOIN fact f ON f.id = r.dst
                 WHERE w.hops < :depth
+                {as_of_walk_sql}
             )
-            SELECT id, MAX(acc) struct_score
+            SELECT walk.id, MAX(acc) struct_score
             FROM walk
-            WHERE NOT (id = ANY({seeds_arr}))
-            GROUP BY id
+            JOIN fact fo ON fo.id = walk.id
+            WHERE NOT (walk.id = ANY({seeds_arr}))
+            {as_of_out_sql}
+            GROUP BY walk.id
             ORDER BY struct_score DESC
             LIMIT :k
         """  # noqa: S608 – seeds_arr is code-generated from UUID objects only
-        rows = self._session.execute(
-            text(sql), {"depth": depth, "decay": decay, "k": top_k}
-        ).fetchall()
+        params: dict[str, Any] = {"depth": depth, "decay": decay, "k": top_k}
+        if as_of is not None:
+            params["as_of"] = self._as_of_iso(as_of)
+        rows = self._session.execute(text(sql), params).fetchall()
         return [(UUID(str(r[0])), float(r[1])) for r in rows]
 
     # ------------------------------------------------------------------
@@ -501,16 +569,18 @@ class FactRepository:
         span = hi - lo
         return {k: (v - lo) / span for k, v in scores.items()}
 
-    def find_hybrid(
+    def find_hybrid_hits(
         self,
         q_text: str | None = None,
         q_emb: list[float] | None = None,
         weights: RankWeights | None = None,
         seed_ids: list[UUID] | None = None,
+        as_of: datetime | None = None,
+        ef_search: int | None = None,
         top_k: int = 50,
         fuz_threshold: float = 0.3,
         struct_depth: int = 2,
-    ) -> list[tuple[UUID, float]]:
+    ) -> list[HybridHit]:
         """Hybrid channel fusion with deterministic ranking (N525/TK305/TK306/ST317).
 
         Channels:
@@ -527,23 +597,33 @@ class FactRepository:
         Sort: score DESC, upper(valid_range) DESC NULLS LAST, id ASC (TK306).
         Channels with missing inputs (q_text=None → lex+fuz skipped; q_emb=None → sem skipped).
         """
-        from kairosweave.domain.ranking import DEFAULT_WEIGHTS, RankWeights as _RW  # noqa: I001,PLC0415
+        from kairosweave.domain.ranking import (  # noqa: I001,PLC0415
+            DEFAULT_WEIGHTS,
+            ChannelBreakdown,
+            HybridHit,
+            RankWeights as _RW,
+        )
 
         w: _RW = weights if weights is not None else DEFAULT_WEIGHTS
 
         lex_raw: dict[UUID, float] = {}
         fuz_raw: dict[UUID, float] = {}
         sem_raw: dict[UUID, float] = {}
+        active_seeds = seed_ids or []
 
         if q_text:
-            lex_raw = dict(self.find_candidates_lex(q_text, top_k))
-            fuz_raw = dict(self.find_candidates_fuz(q_text, fuz_threshold, top_k))
+            lex_raw = dict(self.find_candidates_lex(q_text, top_k, as_of=as_of))
+            fuz_raw = dict(self.find_candidates_fuz(q_text, fuz_threshold, top_k, as_of=as_of))
         if q_emb:
-            sem_raw = dict(self.find_candidates_sem(q_emb, top_k))
+            if ef_search is not None:
+                self.set_hnsw_ef_search(ef_search)
+            sem_raw = dict(self.find_candidates_sem(q_emb, top_k, as_of=as_of))
 
         # Struct seeds: union of all text/vector candidates + caller-supplied seeds
-        struct_seeds: list[UUID] = list({*lex_raw, *fuz_raw, *sem_raw, *(seed_ids or [])})
-        struct_raw = dict(self.find_candidates_struct(struct_seeds, struct_depth, top_k))
+        struct_seeds: list[UUID] = list({*lex_raw, *fuz_raw, *sem_raw, *active_seeds})
+        struct_raw = dict(
+            self.find_candidates_struct(struct_seeds, struct_depth, top_k, as_of=as_of)
+        )
 
         all_ids: set[UUID] = {*lex_raw, *fuz_raw, *sem_raw, *struct_raw}
         if not all_ids:
@@ -561,16 +641,16 @@ class FactRepository:
         time_n = self._norm01(coalesce_epochs)
         struct_n = self._norm01(struct_raw)
 
-        # Weighted sum
-        score_map = {
-            uid: (
-                w.w_lex * lex_n.get(uid, 0.0)
-                + w.w_sem * sem_n.get(uid, 0.0)
-                + w.w_time * time_n.get(uid, 0.0)
-                + w.w_struct * struct_n.get(uid, 0.0)
+        channel_map = {
+            uid: ChannelBreakdown(
+                lex=w.w_lex * lex_n.get(uid, 0.0),
+                sem=w.w_sem * sem_n.get(uid, 0.0),
+                time=w.w_time * time_n.get(uid, 0.0),
+                struct=w.w_struct * struct_n.get(uid, 0.0),
             )
             for uid in all_ids
         }
+        score_map = {uid: channel_map[uid].total for uid in all_ids}
 
         # Deterministic sort: score DESC, upper(valid_range) DESC NULLS LAST, id ASC (TK306)
         def _sort_key(uid: UUID) -> tuple[float, float, str]:
@@ -580,4 +660,40 @@ class FactRepository:
             return (-score_map[uid], -upper_sort, str(uid))
 
         sorted_ids = sorted(all_ids, key=_sort_key)[:top_k]
-        return [(uid, score_map[uid]) for uid in sorted_ids]
+        return [
+            HybridHit(
+                fact_id=uid,
+                score=score_map[uid],
+                upper_ts=upper_nullable.get(uid),
+                channels=channel_map[uid],
+            )
+            for uid in sorted_ids
+        ]
+
+    def find_hybrid(
+        self,
+        q_text: str | None = None,
+        q_emb: list[float] | None = None,
+        weights: RankWeights | None = None,
+        seed_ids: list[UUID] | None = None,
+        as_of: datetime | None = None,
+        ef_search: int | None = None,
+        top_k: int = 50,
+        fuz_threshold: float = 0.3,
+        struct_depth: int = 2,
+    ) -> list[tuple[UUID, float]]:
+        """Compatibility wrapper: return (fact_id, score) tuples only."""
+        return [
+            (hit.fact_id, hit.score)
+            for hit in self.find_hybrid_hits(
+                q_text=q_text,
+                q_emb=q_emb,
+                weights=weights,
+                seed_ids=seed_ids,
+                as_of=as_of,
+                ef_search=ef_search,
+                top_k=top_k,
+                fuz_threshold=fuz_threshold,
+                struct_depth=struct_depth,
+            )
+        ]

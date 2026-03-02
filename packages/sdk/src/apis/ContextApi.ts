@@ -87,7 +87,7 @@ export class ContextApi extends runtime.BaseAPI {
   }
 
   /**
-   * POST /context/precedent – precedent primitive on shared query core (C3E4).  Accepts fact_id, trace_id, or free q. Applies time_decay_weight and edge_pref_weight bias on DEFAULT_WEIGHTS. Returns same BundleOut shape.
+   * POST /context/precedent – precedent primitive on shared query core (C3E4).  Accepts fact_id, trace_id(source_run_id), free q, or q_emb. Applies time_decay_weight and edge_pref_weight bias on DEFAULT_WEIGHTS. Returns same BundleOut shape.
    * Precedent Bundle
    */
   async precedentBundleApiV1ContextPrecedentPostRaw(
@@ -124,7 +124,7 @@ export class ContextApi extends runtime.BaseAPI {
   }
 
   /**
-   * POST /context/precedent – precedent primitive on shared query core (C3E4).  Accepts fact_id, trace_id, or free q. Applies time_decay_weight and edge_pref_weight bias on DEFAULT_WEIGHTS. Returns same BundleOut shape.
+   * POST /context/precedent – precedent primitive on shared query core (C3E4).  Accepts fact_id, trace_id(source_run_id), free q, or q_emb. Applies time_decay_weight and edge_pref_weight bias on DEFAULT_WEIGHTS. Returns same BundleOut shape.
    * Precedent Bundle
    */
   async precedentBundleApiV1ContextPrecedentPost(

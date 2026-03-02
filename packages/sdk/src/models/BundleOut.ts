@@ -26,7 +26,7 @@ import {
  *
  * items: ranked facts with citation-only evidence.
  * next_cursor: opaque pagination token; None when no more pages.
- * debug: optional channel weights map (C3V5).
+ * debug: optional bundle-level diagnostics (weights, time-slice, semantic knobs).
  * @export
  * @interface BundleOut
  */

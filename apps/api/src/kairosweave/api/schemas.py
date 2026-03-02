@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any
+from typing import Annotated, Any
 from uuid import UUID
 
 from pydantic import BaseModel, Field, model_validator
@@ -24,6 +24,8 @@ ALLOWED_SCHEMA_ORG_TYPES: frozenset[str] = frozenset(
     }
 )
 _SCHEMA_ORG_PREFIX = "https://schema.org"
+EmbeddingScalar = Annotated[float, Field(ge=-1.0, le=1.0, allow_inf_nan=False)]
+EmbeddingVector = Annotated[list[EmbeddingScalar], Field(min_length=1536, max_length=1536)]
 
 
 class Problem(BaseModel):
@@ -175,7 +177,7 @@ class BundleItem(BaseModel):
 
     fact_id: UUID
     score: float
-    channels: dict[str, float]  # breakdown: lex, sem, time, struct
+    channels: dict[str, float]  # debug=true => weighted contribution map: lex, sem, time, struct
     evidence: list[BundleEvidence] = Field(default_factory=list)
     neighbors: list[BundleNeighbor] = Field(default_factory=list)
 
@@ -185,7 +187,7 @@ class BundleOut(BaseModel):
 
     items: ranked facts with citation-only evidence.
     next_cursor: opaque pagination token; None when no more pages.
-    debug: optional channel weights map (C3V5).
+    debug: optional bundle-level diagnostics (weights, time-slice, semantic knobs).
     """
 
     items: list[BundleItem]
@@ -196,16 +198,20 @@ class BundleOut(BaseModel):
 class BundleSpec(BaseModel):
     """Query spec for POST /context (N611/ST320/C3E3).
 
-    q: free-text query (optional when fact_id supplied for precedent).
+    q: free-text query.
+    q_emb: optional 1536-dim embedding; enables semantic retrieval without server embedder.
     as_of: ISO-8601 timestamp; facts valid at this instant only.
+    ef_search: optional per-request HNSW probe depth for semantic queries.
     k: max results; hard cap 50 (HC4).
     cursor: opaque pagination token from BundleOut.next_cursor.
-    debug: emit channel breakdown in response (C3V5).
+    debug: emit per-item channel contributions + bundle diagnostics (C3V5).
     include_neighbors: whether to expand struct neighbors in each item.
     """
 
     q: str | None = None
-    as_of: str | None = None
+    q_emb: EmbeddingVector | None = None
+    as_of: datetime | None = None
+    ef_search: int | None = Field(None, ge=1, le=1000)
     k: int = Field(20, ge=1, le=50)
     cursor: str | None = None
     debug: bool = False
@@ -215,14 +221,17 @@ class BundleSpec(BaseModel):
 class PrecedentSpec(BaseModel):
     """Query spec for POST /precedent (N611/C3E4).
 
-    One of fact_id, trace_id, or q may be supplied; all-None returns empty bundle.
+    One of fact_id, trace_id(source_run_id), q, or q_emb may be supplied;
+    all-None returns empty bundle.
     time_decay_weight/edge_pref_weight: bias knobs layered on top of DEFAULT_WEIGHTS.
     """
 
     fact_id: UUID | None = None
-    trace_id: str | None = None
+    trace_id: UUID | None = None
     q: str | None = None
-    as_of: str | None = None
+    q_emb: EmbeddingVector | None = None
+    as_of: datetime | None = None
+    ef_search: int | None = Field(None, ge=1, le=1000)
     k: int = Field(20, ge=1, le=50)
     cursor: str | None = None
     debug: bool = False

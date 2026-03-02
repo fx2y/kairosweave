@@ -56,7 +56,7 @@ def context_bundle(
     responses={
         200: {"description": "Precedent bundle via query core"},
         400: {"description": "Malformed request body"},
-        422: {"description": "Invalid precedent spec (no anchor supplied)"},
+        422: {"description": "Invalid precedent spec"},
     },
 )
 def precedent_bundle(
@@ -65,8 +65,9 @@ def precedent_bundle(
 ) -> BundleOut:
     """POST /context/precedent – precedent primitive on shared query core (C3E4).
 
-    Accepts fact_id, trace_id, or free q. Applies time_decay_weight and
-    edge_pref_weight bias on DEFAULT_WEIGHTS. Returns same BundleOut shape.
+    Accepts fact_id, trace_id(source_run_id), free q, or q_emb. Applies
+    time_decay_weight and edge_pref_weight bias on DEFAULT_WEIGHTS.
+    Returns same BundleOut shape.
     """
     try:
         return svc.precedent(spec)
