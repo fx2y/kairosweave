@@ -1,4 +1,4 @@
-"""Fact repository: temporal read/write seams for the fact plane (N221/N222/N411/N413/N422)."""
+"""Fact repository: temporal read/write seams for the fact plane (N221/N222/N411/N413/N422/N521-N525)."""
 
 from __future__ import annotations
 
@@ -337,3 +337,241 @@ class FactRepository:
             {"qtxt": q_text, "k": top_k},
         ).fetchall()
         return [(UUID(str(r[0])), float(r[1])) for r in rows]
+
+    # ------------------------------------------------------------------
+    # N522: Semantic channel – HNSW vector similarity
+    # ------------------------------------------------------------------
+
+    def find_candidates_sem(
+        self,
+        q_emb: list[float],
+        top_k: int = 50,
+    ) -> list[tuple[UUID, float]]:
+        """Semantic candidate retrieval via HNSW cosine distance (N522).
+
+        Uses pgvector <=> operator (lower distance = higher similarity).
+        Returns (fact_id, similarity) where similarity = 1 - distance; capped at top_k.
+        Filter: WHERE emb IS NOT NULL (facts without embedding are skipped).
+        Call set_hnsw_ef_search() before invoking for accuracy tuning (N511).
+        """
+        emb_str = f"[{','.join(str(v) for v in q_emb)}]"
+        rows = self._session.execute(
+            text(
+                """
+                SELECT id, 1.0 - (emb <=> CAST(:emb AS vector)) AS sim
+                FROM fact
+                WHERE emb IS NOT NULL
+                ORDER BY emb <=> CAST(:emb AS vector)
+                LIMIT :k
+                """
+            ),
+            {"emb": emb_str, "k": top_k},
+        ).fetchall()
+        return [(UUID(str(r[0])), float(r[1])) for r in rows]
+
+    # ------------------------------------------------------------------
+    # N523: Fuzzy channel – trigram similarity fallback
+    # ------------------------------------------------------------------
+
+    def find_candidates_fuz(
+        self,
+        q_text: str,
+        threshold: float = 0.3,
+        top_k: int = 50,
+    ) -> list[tuple[UUID, float]]:
+        """Fuzzy trigram candidate retrieval (N523/ST316/TK313).
+
+        SET LOCAL pg_trgm.similarity_threshold scopes threshold to current tx (TK313).
+        CAST(:t AS real) required: set_limit rejects float8 (TK313).
+        Returns (fact_id, similarity) ordered by similarity DESC; capped at top_k.
+        """
+        self._session.execute(
+            text(f"SET LOCAL pg_trgm.similarity_threshold = {float(threshold)}"),  # noqa: S608 – threshold is a Python float literal
+        )
+        rows = self._session.execute(
+            text(
+                """
+                SELECT id, similarity(assertion, :qtxt) sim
+                FROM fact
+                WHERE assertion % :qtxt
+                ORDER BY sim DESC
+                LIMIT :k
+                """
+            ),
+            {"qtxt": q_text, "k": top_k},
+        ).fetchall()
+        return [(UUID(str(r[0])), float(r[1])) for r in rows]
+
+    # ------------------------------------------------------------------
+    # N524: Structural channel – recursive fact_rel expansion
+    # ------------------------------------------------------------------
+
+    def find_candidates_struct(
+        self,
+        seed_ids: list[UUID],
+        depth: int = 2,
+        top_k: int = 50,
+        decay: float = 0.5,
+    ) -> list[tuple[UUID, float]]:
+        """Structural candidate expansion via recursive fact_rel traversal (N524).
+
+        Recursive CTE: from seed_ids follows fact_rel src→dst edges up to `depth` hops.
+        Score: accumulated rel.weight * decay^(hops-1); GROUP BY id taking MAX score.
+        Excludes seed_ids from output (seeds already ranked by text/vector channels).
+        decay: per-hop weight decay factor (default 0.5 → halved each hop).
+        Returns (fact_id, struct_score) ordered by score DESC; capped at top_k.
+        Empty seed_ids → empty list immediately (no DB round-trip).
+        """
+        if not seed_ids:
+            return []
+        # Seeds are code-generated UUIDs only – no user input interpolated (C40 pattern).
+        seeds_arr = "ARRAY[" + ",".join(f"'{s!s}'::uuid" for s in seed_ids) + "]::uuid[]"
+        sql = f"""
+            WITH RECURSIVE walk(id, hops, acc) AS (
+                SELECT r.dst, 1, r.weight
+                FROM fact_rel r
+                WHERE r.src = ANY({seeds_arr})
+                UNION ALL
+                SELECT r.dst, w.hops + 1, w.acc * r.weight * :decay
+                FROM walk w
+                JOIN fact_rel r ON r.src = w.id
+                WHERE w.hops < :depth
+            )
+            SELECT id, MAX(acc) struct_score
+            FROM walk
+            WHERE NOT (id = ANY({seeds_arr}))
+            GROUP BY id
+            ORDER BY struct_score DESC
+            LIMIT :k
+        """  # noqa: S608 – seeds_arr is code-generated from UUID objects only
+        rows = self._session.execute(
+            text(sql), {"depth": depth, "decay": decay, "k": top_k}
+        ).fetchall()
+        return [(UUID(str(r[0])), float(r[1])) for r in rows]
+
+    # ------------------------------------------------------------------
+    # N525: Hybrid channel merge + deterministic ranking
+    # ------------------------------------------------------------------
+
+    def _fetch_fact_epochs(
+        self, ids: list[UUID]
+    ) -> tuple[dict[UUID, float | None], dict[UUID, float]]:
+        """Fetch upper(valid_range) epoch (nullable) + COALESCE(upper, now()) per fact.
+
+        Returns (upper_nullable_map, coalesce_map):
+          - upper_nullable_map: None for open-ended facts (used for sort tie-break NULLS LAST).
+          - coalesce_map: COALESCE(upper, now()) as epoch float (used for time scoring).
+        """
+        if not ids:
+            return {}, {}
+        ids_arr = "ARRAY[" + ",".join(f"'{i!s}'::uuid" for i in ids) + "]::uuid[]"
+        rows = self._session.execute(
+            text(
+                f"""
+                SELECT id,
+                       EXTRACT(EPOCH FROM upper(valid_range)) AS upper_epoch,
+                       EXTRACT(EPOCH FROM COALESCE(upper(valid_range), now())) AS coalesce_epoch
+                FROM fact
+                WHERE id = ANY({ids_arr})
+                """
+            )
+        ).fetchall()
+        upper_nullable: dict[UUID, float | None] = {}
+        coalesce_map: dict[UUID, float] = {}
+        for r in rows:
+            uid = UUID(str(r[0]))
+            upper_nullable[uid] = float(r[1]) if r[1] is not None else None
+            coalesce_map[uid] = float(r[2])
+        return upper_nullable, coalesce_map
+
+    @staticmethod
+    def _norm01(scores: dict[UUID, float]) -> dict[UUID, float]:
+        """Min-max normalize scores to [0,1] (TK305). Equal values → all 1.0."""
+        if not scores:
+            return {}
+        lo, hi = min(scores.values()), max(scores.values())
+        if hi == lo:
+            return {k: 1.0 for k in scores}
+        span = hi - lo
+        return {k: (v - lo) / span for k, v in scores.items()}
+
+    def find_hybrid(
+        self,
+        q_text: str | None = None,
+        q_emb: list[float] | None = None,
+        weights: "RankWeights | None" = None,  # type: ignore[name-defined]
+        seed_ids: list[UUID] | None = None,
+        top_k: int = 50,
+        fuz_threshold: float = 0.3,
+        struct_depth: int = 2,
+    ) -> list[tuple[UUID, float]]:
+        """Hybrid channel fusion with deterministic ranking (N525/TK305/TK306/ST317).
+
+        Channels:
+          - lex  (q_text): FTS ts_rank_cd via find_candidates_lex
+          - fuz  (q_text): trigram similarity via find_candidates_fuz; folds into lex score
+            via per-fact MAX so w_lex covers both FTS and fuzzy fallback
+          - sem  (q_emb): HNSW cosine similarity via find_candidates_sem
+          - struct (union of lex+fuz+sem candidates + seed_ids): fact_rel expansion via
+            find_candidates_struct
+
+        Normalization: each channel score normalized to [0,1] min-max before weighting (TK305).
+        Time: COALESCE(upper(valid_range), now()) epoch normalized to [0,1] as time score.
+        Score: w_lex*lex_n + w_sem*sem_n + w_time*time_n + w_struct*struct_n.
+        Sort: score DESC, upper(valid_range) DESC NULLS LAST, id ASC (TK306).
+        Channels with missing inputs (q_text=None → lex+fuz skipped; q_emb=None → sem skipped).
+        """
+        from kairosweave.domain.ranking import DEFAULT_WEIGHTS, RankWeights as _RW  # local import avoids circular
+
+        w: _RW = weights if weights is not None else DEFAULT_WEIGHTS
+
+        lex_raw: dict[UUID, float] = {}
+        fuz_raw: dict[UUID, float] = {}
+        sem_raw: dict[UUID, float] = {}
+
+        if q_text:
+            lex_raw = dict(self.find_candidates_lex(q_text, top_k))
+            fuz_raw = dict(self.find_candidates_fuz(q_text, fuz_threshold, top_k))
+        if q_emb:
+            sem_raw = dict(self.find_candidates_sem(q_emb, top_k))
+
+        # Struct seeds: union of all text/vector candidates + caller-supplied seeds
+        struct_seeds = list({*lex_raw, *fuz_raw, *sem_raw, *(seed_ids or [])})
+        struct_raw = dict(self.find_candidates_struct(struct_seeds, struct_depth, top_k))
+
+        all_ids: set[UUID] = {*lex_raw, *fuz_raw, *sem_raw, *struct_raw}
+        if not all_ids:
+            return []
+
+        # Fold fuz into lex via per-fact MAX (lex covers FTS + trigram fallback)
+        lex_combined = {uid: max(lex_raw.get(uid, 0.0), fuz_raw.get(uid, 0.0)) for uid in all_ids}
+
+        # Fetch temporal data for time scoring + sort tie-break
+        upper_nullable, coalesce_epochs = self._fetch_fact_epochs(list(all_ids))
+
+        # Normalize all channels to [0,1] (TK305)
+        lex_n = self._norm01(lex_combined)
+        sem_n = self._norm01(sem_raw)
+        time_n = self._norm01(coalesce_epochs)
+        struct_n = self._norm01(struct_raw)
+
+        # Weighted sum
+        score_map = {
+            uid: (
+                w.w_lex * lex_n.get(uid, 0.0)
+                + w.w_sem * sem_n.get(uid, 0.0)
+                + w.w_time * time_n.get(uid, 0.0)
+                + w.w_struct * struct_n.get(uid, 0.0)
+            )
+            for uid in all_ids
+        }
+
+        # Deterministic sort: score DESC, upper(valid_range) DESC NULLS LAST, id ASC (TK306)
+        def _sort_key(uid: UUID) -> tuple[float, float, str]:
+            upper = upper_nullable.get(uid)
+            # None → NULLS LAST in DESC = treat as -inf so it sorts after real values
+            upper_sort = upper if upper is not None else float("-inf")
+            return (-score_map[uid], -upper_sort, str(uid))
+
+        sorted_ids = sorted(all_ids, key=_sort_key)[:top_k]
+        return [(uid, score_map[uid]) for uid in sorted_ids]
