@@ -1,4 +1,4 @@
-"""Fact repository: temporal read/write seams for the fact plane (N221/N222)."""
+"""Fact repository: temporal read/write seams for the fact plane (N221/N222/N411/N413/N422)."""
 
 from __future__ import annotations
 
@@ -182,3 +182,116 @@ class FactRepository:
                 select(FactEvidenceRecord).where(FactEvidenceRecord.fact_id == fact_id)
             ).all()
         )
+
+    # ------------------------------------------------------------------
+    # N411: Candidate generation – high-recall overlap + similarity
+    # ------------------------------------------------------------------
+
+    def find_candidates(
+        self,
+        fact_id: UUID,
+        q: str | None = None,
+        emb: list[float] | None = None,
+        sem_min: float = 0.7,
+        limit: int = 200,
+    ) -> list[UUID]:
+        """High-recall candidate pool for resolution graph (N411/ST310/TK307).
+
+        Cheap overlap gates (N4111): entity_ids && + valid_range && applied first.
+        Semantic gate (N4112, OR): assertion trigram % :q OR cosine(emb) > sem_min.
+        When neither q nor emb supplied: overlap gates alone (broad recall mode).
+        Cap: limit=200 (TK307). Order: deterministic by f2.id.
+        Reuse: set_limit pattern from entity.find_by_alias_fuzzy (A0106).
+        """
+        # Build semantic gate clause (N4112)
+        if q is not None and emb is not None:
+            sim_clause = "(f2.assertion % :q OR 1-(f2.emb::vector <=> :emb::vector) > :sem_min)"
+        elif q is not None:
+            sim_clause = "f2.assertion % :q"
+        elif emb is not None:
+            sim_clause = "1-(f2.emb::vector <=> :emb::vector) > :sem_min"
+        else:
+            sim_clause = "TRUE"
+
+        sql = f"""
+            SELECT f2.id
+            FROM fact f1
+            JOIN fact f2 ON f1.id <> f2.id
+            WHERE f1.id = :fid
+              AND f1.valid_range && f2.valid_range
+              AND f1.entity_ids && f2.entity_ids
+              AND {sim_clause}
+            ORDER BY f2.id
+            LIMIT :lim
+        """  # noqa: S608 – no user input in clause interpolation; sim_clause is code-generated
+
+        params: dict[str, Any] = {"fid": str(fact_id), "lim": limit, "sem_min": sem_min}
+        if q is not None:
+            # set_limit scopes trigram threshold for this session (reuse entity pattern A0106)
+            self._session.execute(text("SELECT set_limit(CAST(:t AS real))"), {"t": 0.3})
+            params["q"] = q
+        if emb is not None:
+            params["emb"] = f"[{','.join(str(v) for v in emb)}]"
+
+        rows = self._session.execute(text(sql), params).fetchall()
+        return [UUID(str(r[0])) for r in rows]
+
+    # ------------------------------------------------------------------
+    # N413: Derived status projection (read-only)
+    # ------------------------------------------------------------------
+
+    def get_derived_status(self, fact_id: UUID) -> str | None:
+        """Project derived status from incoming fact_rel edges (N413/N4131/TK302).
+
+        Precedence: superseded > contradicted > corroborated > stored_status.
+        Uses CASE/EXISTS for single-round-trip deterministic projection.
+        Returns None when fact_id does not exist.
+        Anti-pattern: never UPDATE fact.status in-place (TK302).
+        """
+        row = self._session.execute(
+            text(
+                """
+                SELECT
+                    CASE
+                        WHEN EXISTS (
+                            SELECT 1 FROM fact_rel WHERE dst = :fid AND rel = 'supersedes'
+                        ) THEN 'superseded'
+                        WHEN EXISTS (
+                            SELECT 1 FROM fact_rel WHERE dst = :fid AND rel = 'contradicts'
+                        ) THEN 'contradicted'
+                        WHEN EXISTS (
+                            SELECT 1 FROM fact_rel WHERE dst = :fid AND rel = 'corroborates'
+                        ) THEN 'corroborated'
+                        ELSE (SELECT status::text FROM fact WHERE id = :fid)
+                    END
+                """
+            ),
+            {"fid": str(fact_id)},
+        ).scalar_one_or_none()
+        return str(row) if row is not None else None
+
+    # ------------------------------------------------------------------
+    # N422: Acyclic supersession invariant
+    # ------------------------------------------------------------------
+
+    def check_supersedes_acyclic(self) -> bool:
+        """Return True if supersedes graph is acyclic; False on cycle detected (N422/ST312).
+
+        Uses PG 14+ CYCLE clause (PG 18 per D3) for efficient cycle detection.
+        Reuse: resolve_canonical cycle guard style (A0109/N422 anchor).
+        """
+        row = self._session.execute(
+            text(
+                """
+                WITH RECURSIVE walk AS (
+                    SELECT src, dst FROM fact_rel WHERE rel = 'supersedes'
+                    UNION ALL
+                    SELECT walk.src, r.dst
+                    FROM walk
+                    JOIN fact_rel r ON r.src = walk.dst AND r.rel = 'supersedes'
+                ) CYCLE dst SET is_cycle USING cycle_path
+                SELECT 1 FROM walk WHERE is_cycle LIMIT 1
+                """
+            )
+        ).fetchone()
+        return row is None  # None = no cycle row found → graph is acyclic
