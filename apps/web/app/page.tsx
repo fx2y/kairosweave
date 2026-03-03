@@ -61,6 +61,12 @@ export default async function HomePage() {
         >
           Open Cycle-6 scoreboard →
         </a>
+        <a
+          href="/facts"
+          className="ml-4 inline-block text-sm font-semibold text-[color:var(--foreground)] underline underline-offset-4"
+        >
+          Open facts mode →
+        </a>
       </header>
 
       <section className="grid gap-4 md:grid-cols-2">

@@ -54,6 +54,12 @@ export interface TraceCreateOut {
    * @type {string}
    * @memberof TraceCreateOut
    */
+  runId: string;
+  /**
+   *
+   * @type {string}
+   * @memberof TraceCreateOut
+   */
   traceparent: string | null;
 }
 
@@ -66,6 +72,7 @@ export function instanceOfTraceCreateOut(value: object): value is TraceCreateOut
   if (!('id' in value) || value['id'] === undefined) return false;
   if (!('policyId' in value) || value['policyId'] === undefined) return false;
   if (!('policyVer' in value) || value['policyVer'] === undefined) return false;
+  if (!('runId' in value) || value['runId'] === undefined) return false;
   if (!('traceparent' in value) || value['traceparent'] === undefined) return false;
   return true;
 }
@@ -87,6 +94,7 @@ export function TraceCreateOutFromJSONTyped(
     id: json['id'],
     policyId: json['policy_id'],
     policyVer: json['policy_ver'],
+    runId: json['run_id'],
     traceparent: json['traceparent'],
   };
 }
@@ -109,6 +117,7 @@ export function TraceCreateOutToJSONTyped(
     id: value['id'],
     policy_id: value['policyId'],
     policy_ver: value['policyVer'],
+    run_id: value['runId'],
     traceparent: value['traceparent'],
   };
 }

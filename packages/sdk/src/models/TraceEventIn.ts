@@ -12,51 +12,103 @@
  * Do not edit the class manually.
  */
 
-import { mapValues } from '../runtime';
-import type { TraceEventKind } from './TraceEventKind';
+import type { TraceEventInOneOf } from './TraceEventInOneOf';
 import {
-  TraceEventKindFromJSON,
-  TraceEventKindFromJSONTyped,
-  TraceEventKindToJSON,
-  TraceEventKindToJSONTyped,
-} from './TraceEventKind';
+  instanceOfTraceEventInOneOf,
+  TraceEventInOneOfFromJSON,
+  TraceEventInOneOfFromJSONTyped,
+  TraceEventInOneOfToJSON,
+} from './TraceEventInOneOf';
+import type { TraceEventInOneOf1 } from './TraceEventInOneOf1';
+import {
+  instanceOfTraceEventInOneOf1,
+  TraceEventInOneOf1FromJSON,
+  TraceEventInOneOf1FromJSONTyped,
+  TraceEventInOneOf1ToJSON,
+} from './TraceEventInOneOf1';
+import type { TraceEventInOneOf10 } from './TraceEventInOneOf10';
+import {
+  instanceOfTraceEventInOneOf10,
+  TraceEventInOneOf10FromJSON,
+  TraceEventInOneOf10FromJSONTyped,
+  TraceEventInOneOf10ToJSON,
+} from './TraceEventInOneOf10';
+import type { TraceEventInOneOf2 } from './TraceEventInOneOf2';
+import {
+  instanceOfTraceEventInOneOf2,
+  TraceEventInOneOf2FromJSON,
+  TraceEventInOneOf2FromJSONTyped,
+  TraceEventInOneOf2ToJSON,
+} from './TraceEventInOneOf2';
+import type { TraceEventInOneOf3 } from './TraceEventInOneOf3';
+import {
+  instanceOfTraceEventInOneOf3,
+  TraceEventInOneOf3FromJSON,
+  TraceEventInOneOf3FromJSONTyped,
+  TraceEventInOneOf3ToJSON,
+} from './TraceEventInOneOf3';
+import type { TraceEventInOneOf4 } from './TraceEventInOneOf4';
+import {
+  instanceOfTraceEventInOneOf4,
+  TraceEventInOneOf4FromJSON,
+  TraceEventInOneOf4FromJSONTyped,
+  TraceEventInOneOf4ToJSON,
+} from './TraceEventInOneOf4';
+import type { TraceEventInOneOf5 } from './TraceEventInOneOf5';
+import {
+  instanceOfTraceEventInOneOf5,
+  TraceEventInOneOf5FromJSON,
+  TraceEventInOneOf5FromJSONTyped,
+  TraceEventInOneOf5ToJSON,
+} from './TraceEventInOneOf5';
+import type { TraceEventInOneOf6 } from './TraceEventInOneOf6';
+import {
+  instanceOfTraceEventInOneOf6,
+  TraceEventInOneOf6FromJSON,
+  TraceEventInOneOf6FromJSONTyped,
+  TraceEventInOneOf6ToJSON,
+} from './TraceEventInOneOf6';
+import type { TraceEventInOneOf7 } from './TraceEventInOneOf7';
+import {
+  instanceOfTraceEventInOneOf7,
+  TraceEventInOneOf7FromJSON,
+  TraceEventInOneOf7FromJSONTyped,
+  TraceEventInOneOf7ToJSON,
+} from './TraceEventInOneOf7';
+import type { TraceEventInOneOf8 } from './TraceEventInOneOf8';
+import {
+  instanceOfTraceEventInOneOf8,
+  TraceEventInOneOf8FromJSON,
+  TraceEventInOneOf8FromJSONTyped,
+  TraceEventInOneOf8ToJSON,
+} from './TraceEventInOneOf8';
+import type { TraceEventInOneOf9 } from './TraceEventInOneOf9';
+import {
+  instanceOfTraceEventInOneOf9,
+  TraceEventInOneOf9FromJSON,
+  TraceEventInOneOf9FromJSONTyped,
+  TraceEventInOneOf9ToJSON,
+} from './TraceEventInOneOf9';
 
 /**
+ * @type TraceEventIn
  * Append an event to a trace (C4 §2).
  *
  * kind: must be a known TraceEventKind value (frozen allowlist; use payload.kind_detail for ext).
  * @export
- * @interface TraceEventIn
  */
-export interface TraceEventIn {
-  /**
-   *
-   * @type {string}
-   * @memberof TraceEventIn
-   */
-  idempotencyKey: string;
-  /**
-   * Canonical event kind from TraceEventKind allowlist
-   * @type {TraceEventKind}
-   * @memberof TraceEventIn
-   */
-  kind: TraceEventKind;
-  /**
-   *
-   * @type {{ [key: string]: any; }}
-   * @memberof TraceEventIn
-   */
-  payload?: { [key: string]: any };
-}
-
-/**
- * Check if a given object implements the TraceEventIn interface.
- */
-export function instanceOfTraceEventIn(value: object): value is TraceEventIn {
-  if (!('idempotencyKey' in value) || value['idempotencyKey'] === undefined) return false;
-  if (!('kind' in value) || value['kind'] === undefined) return false;
-  return true;
-}
+export type TraceEventIn =
+  | TraceEventInOneOf
+  | TraceEventInOneOf1
+  | TraceEventInOneOf10
+  | TraceEventInOneOf2
+  | TraceEventInOneOf3
+  | TraceEventInOneOf4
+  | TraceEventInOneOf5
+  | TraceEventInOneOf6
+  | TraceEventInOneOf7
+  | TraceEventInOneOf8
+  | TraceEventInOneOf9;
 
 export function TraceEventInFromJSON(json: any): TraceEventIn {
   return TraceEventInFromJSONTyped(json, false);
@@ -66,14 +118,47 @@ export function TraceEventInFromJSONTyped(json: any, ignoreDiscriminator: boolea
   if (json == null) {
     return json;
   }
-  return {
-    idempotencyKey: json['idempotency_key'],
-    kind: TraceEventKindFromJSON(json['kind']),
-    payload: json['payload'] == null ? undefined : json['payload'],
-  };
+  if (typeof json !== 'object') {
+    return json;
+  }
+  if (instanceOfTraceEventInOneOf(json)) {
+    return TraceEventInOneOfFromJSONTyped(json, true);
+  }
+  if (instanceOfTraceEventInOneOf1(json)) {
+    return TraceEventInOneOf1FromJSONTyped(json, true);
+  }
+  if (instanceOfTraceEventInOneOf10(json)) {
+    return TraceEventInOneOf10FromJSONTyped(json, true);
+  }
+  if (instanceOfTraceEventInOneOf2(json)) {
+    return TraceEventInOneOf2FromJSONTyped(json, true);
+  }
+  if (instanceOfTraceEventInOneOf3(json)) {
+    return TraceEventInOneOf3FromJSONTyped(json, true);
+  }
+  if (instanceOfTraceEventInOneOf4(json)) {
+    return TraceEventInOneOf4FromJSONTyped(json, true);
+  }
+  if (instanceOfTraceEventInOneOf5(json)) {
+    return TraceEventInOneOf5FromJSONTyped(json, true);
+  }
+  if (instanceOfTraceEventInOneOf6(json)) {
+    return TraceEventInOneOf6FromJSONTyped(json, true);
+  }
+  if (instanceOfTraceEventInOneOf7(json)) {
+    return TraceEventInOneOf7FromJSONTyped(json, true);
+  }
+  if (instanceOfTraceEventInOneOf8(json)) {
+    return TraceEventInOneOf8FromJSONTyped(json, true);
+  }
+  if (instanceOfTraceEventInOneOf9(json)) {
+    return TraceEventInOneOf9FromJSONTyped(json, true);
+  }
+
+  return {} as any;
 }
 
-export function TraceEventInToJSON(json: any): TraceEventIn {
+export function TraceEventInToJSON(json: any): any {
   return TraceEventInToJSONTyped(json, false);
 }
 
@@ -84,10 +169,42 @@ export function TraceEventInToJSONTyped(
   if (value == null) {
     return value;
   }
+  if (typeof value !== 'object') {
+    return value;
+  }
+  if (instanceOfTraceEventInOneOf(value)) {
+    return TraceEventInOneOfToJSON(value as TraceEventInOneOf);
+  }
+  if (instanceOfTraceEventInOneOf1(value)) {
+    return TraceEventInOneOf1ToJSON(value as TraceEventInOneOf1);
+  }
+  if (instanceOfTraceEventInOneOf10(value)) {
+    return TraceEventInOneOf10ToJSON(value as TraceEventInOneOf10);
+  }
+  if (instanceOfTraceEventInOneOf2(value)) {
+    return TraceEventInOneOf2ToJSON(value as TraceEventInOneOf2);
+  }
+  if (instanceOfTraceEventInOneOf3(value)) {
+    return TraceEventInOneOf3ToJSON(value as TraceEventInOneOf3);
+  }
+  if (instanceOfTraceEventInOneOf4(value)) {
+    return TraceEventInOneOf4ToJSON(value as TraceEventInOneOf4);
+  }
+  if (instanceOfTraceEventInOneOf5(value)) {
+    return TraceEventInOneOf5ToJSON(value as TraceEventInOneOf5);
+  }
+  if (instanceOfTraceEventInOneOf6(value)) {
+    return TraceEventInOneOf6ToJSON(value as TraceEventInOneOf6);
+  }
+  if (instanceOfTraceEventInOneOf7(value)) {
+    return TraceEventInOneOf7ToJSON(value as TraceEventInOneOf7);
+  }
+  if (instanceOfTraceEventInOneOf8(value)) {
+    return TraceEventInOneOf8ToJSON(value as TraceEventInOneOf8);
+  }
+  if (instanceOfTraceEventInOneOf9(value)) {
+    return TraceEventInOneOf9ToJSON(value as TraceEventInOneOf9);
+  }
 
-  return {
-    idempotency_key: value['idempotencyKey'],
-    kind: TraceEventKindToJSON(value['kind']),
-    payload: value['payload'],
-  };
+  return {};
 }

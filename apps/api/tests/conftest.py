@@ -7,11 +7,13 @@ import pytest
 from alembic import command as alembic_command
 from alembic.config import Config as AlembicConfig
 from fastapi.testclient import TestClient
+from kairosweave.api.deps import get_workflow_adapter
 from kairosweave.app import create_app
 from kairosweave.config import Settings
 from kairosweave.domain.events import DomainEvent
 from kairosweave.infra.db import EventRepository
 from kairosweave.services.seeding import seed_events
+from kairosweave.temporal.ports import FakeWorkflowAdapter
 from sqlalchemy import create_engine, event
 from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.orm import Session, sessionmaker
@@ -112,9 +114,13 @@ def app(
 ):
     base = Settings.from_env()
     settings = replace(base, database_url=database_url)
-    return create_app(
+    app = create_app(
         settings=settings, session_factory=db_session_factory, blob_store=fake_blob_store
     )
+    workflow = FakeWorkflowAdapter()
+    app.dependency_overrides[get_workflow_adapter] = lambda: workflow
+    app.state.test_workflow_adapter = workflow
+    return app
 
 
 @pytest.fixture()

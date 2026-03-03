@@ -122,8 +122,12 @@ class TestGroupSteps:
 
 class TestValidateEvent:
     def test_known_kind_valid_payload_passes(self) -> None:
-        validate_event(TraceEventKind.POLICY_EVAL_STARTED, ver=1, payload={})
+        validate_event(TraceEventKind.POLICY_EVAL_STARTED, ver=1, payload={"policy_id": "p1"})
         validate_event(TraceEventKind.TOOL_CALL_COMPLETED, ver=1, payload={"result": "ok"})
+
+    def test_frozen_schema_rejects_missing_required_fields(self) -> None:
+        with pytest.raises(TraceEventValidationError, match="payload schema mismatch"):
+            validate_event(TraceEventKind.WRITE_COMMITTED, ver=1, payload={"resource_kind": "fact"})
 
     def test_unknown_kind_raises(self) -> None:
         with pytest.raises(TraceEventValidationError, match="unknown"):

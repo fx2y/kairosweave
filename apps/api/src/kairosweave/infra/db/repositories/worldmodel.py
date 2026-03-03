@@ -143,6 +143,19 @@ class WorldModelRepository:
             return None
         return self._to_snapshot(record)
 
+    def latest_snapshot_as_of(self, as_of: datetime) -> SnapshotRow | None:
+        record = self._session.scalars(
+            select(WorldSnapshotRecord)
+            .where(
+                WorldSnapshotRecord.as_of.is_not(None),
+                WorldSnapshotRecord.as_of <= as_of,
+            )
+            .order_by(WorldSnapshotRecord.as_of.desc(), WorldSnapshotRecord.created_at.desc())
+        ).first()
+        if record is not None:
+            return self._to_snapshot(record)
+        return self.latest_snapshot()
+
     def insert_edges(
         self,
         *,

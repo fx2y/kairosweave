@@ -4,6 +4,7 @@ from typing import Any, cast
 
 from fastapi import APIRouter, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.utils import get_openapi
 from fastapi.responses import JSONResponse
 
@@ -57,13 +58,17 @@ def _normalize_error_responses(schema: dict[str, object], problem_ref: dict[str,
 
 def _wire_follow_up_links(schema: dict[str, object]) -> None:
     paths = cast(dict[str, Any], schema.get("paths", {}))
-    path_links = (
+    path_links: tuple[
+        tuple[str, str, str, str, str, str],
+        ...,
+    ] = (
         (
             "/api/v1/content",
             "post",
             "get_content_api_v1_content__content_id__get",
             "content_id",
             "fetchContentById",
+            "Follow the returned content_id into canonical GET.",
         ),
         (
             "/api/v1/entity",
@@ -71,6 +76,7 @@ def _wire_follow_up_links(schema: dict[str, object]) -> None:
             "get_entity_api_v1_entity__entity_id__get",
             "entity_id",
             "fetchEntityById",
+            "Follow the returned entity_id into canonical GET.",
         ),
         (
             "/api/v1/traces",
@@ -78,9 +84,50 @@ def _wire_follow_up_links(schema: dict[str, object]) -> None:
             "get_trace_api_v1_traces__trace_id__get",
             "trace_id",
             "fetchTraceById",
+            "Fetch trace materialized view for the created trace.",
+        ),
+        (
+            "/api/v1/traces",
+            "post",
+            "append_event_api_v1_traces__trace_id__events_post",
+            "trace_id",
+            "appendTraceEvent",
+            "Append event against created trace_id.",
+        ),
+        (
+            "/api/v1/traces",
+            "post",
+            "get_replay_api_v1_traces__trace_id__replay_get",
+            "trace_id",
+            "fetchTraceReplay",
+            "Fetch replay projection for created trace_id.",
+        ),
+        (
+            "/api/v1/traces",
+            "post",
+            "get_audit_api_v1_traces__trace_id__audit_get",
+            "trace_id",
+            "fetchTraceAudit",
+            "Fetch audit packet for created trace_id.",
+        ),
+        (
+            "/api/v1/traces",
+            "post",
+            "create_approval_api_v1_traces__trace_id__approvals_post",
+            "trace_id",
+            "createTraceApproval",
+            "Create approval envelope for created trace_id.",
+        ),
+        (
+            "/api/v1/worldmodel/eval",
+            "post",
+            "scoreboard_api_v1_worldmodel_scoreboard_get",
+            "snapshot_id",
+            "fetchEvalScoreboard",
+            "Read scoreboard for the evaluated snapshot.",
         ),
     )
-    for path, method, operation_id, param_name, link_name in path_links:
+    for path, method, operation_id, param_name, link_name, description in path_links:
         responses = paths.get(path, {}).get(method, {}).get("responses", {})
         if not isinstance(responses, dict):
             continue
@@ -93,8 +140,31 @@ def _wire_follow_up_links(schema: dict[str, object]) -> None:
                 continue
             links[link_name] = {
                 "operationId": operation_id,
-                "parameters": {param_name: "$response.body#/id"},
-                "description": f"Follow the returned {param_name} into the canonical GET route.",
+                "parameters": {
+                    param_name: (
+                        "$response.body#/snapshot_id"
+                        if param_name == "snapshot_id"
+                        else "$response.body#/id"
+                    )
+                },
+                "description": description,
+            }
+    # worldmodel endpoints return snapshot_id (not id)
+    snapshot_responses = (
+        paths.get("/api/v1/worldmodel/snapshot/build", {}).get("post", {}).get("responses", {})
+    )
+    if isinstance(snapshot_responses, dict):
+        for status in ("200", "201"):
+            response = snapshot_responses.get(status)
+            if not isinstance(response, dict):
+                continue
+            links = response.setdefault("links", {})
+            if not isinstance(links, dict):
+                continue
+            links["fetchSnapshotScoreboard"] = {
+                "operationId": "scoreboard_api_v1_worldmodel_scoreboard_get",
+                "parameters": {"snapshot_id": "$response.body#/snapshot_id"},
+                "description": "Fetch scoreboard for the built snapshot id.",
             }
 
 
@@ -108,6 +178,10 @@ def _tighten_uuid_path_params(schema: dict[str, object]) -> None:
         ("/api/v1/traces/{trace_id}/events", "post", "trace_id"),
         ("/api/v1/traces/{trace_id}/replay", "get", "trace_id"),
         ("/api/v1/traces/{trace_id}/audit", "get", "trace_id"),
+        ("/api/v1/traces/{trace_id}/approvals", "post", "trace_id"),
+        ("/api/v1/traces/{trace_id}/approvals", "get", "trace_id"),
+        ("/api/v1/traces/{trace_id}/approvals/{approval_id}/decision", "post", "trace_id"),
+        ("/api/v1/traces/{trace_id}/approvals/{approval_id}/decision", "post", "approval_id"),
     ):
         operation = paths.get(path, {}).get(method, {})
         if not isinstance(operation, dict):
@@ -151,6 +225,13 @@ def create_app(
     app.state.session_factory = resolved_session_factory
     app.state.blob_store = resolved_blob_store
 
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$",
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
     app.middleware("http")(traceparent_middleware())
 
     # memoize OpenAPI schema – second call returns cached dict, no regen

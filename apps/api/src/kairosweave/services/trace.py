@@ -8,13 +8,14 @@ Idempotency: append_event returns existing event on duplicate idempotency_key.
 from __future__ import annotations
 
 import logging
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
 from kairosweave.trace.domain import (
     SCHEMAS,
     AuditPacket,
+    TraceApproval,
     TraceEvent,
     TraceEventValidationError,
     TraceRecord,
@@ -32,7 +33,7 @@ class TraceService:
     create_trace: validates required fields → stores via store port.
     append_event: idempotent; validates kind; delegates to store port.
     get_replay: fetches step graph for replay view.
-    get_audit: fetch-or-build audit packet (cached by trace_id+view_ver).
+    get_audit: fetch-or-build audit packet (cached by trace_id+view_ver+as_of).
     """
 
     def __init__(self, store: TraceStorePort, audit: AuditPort) -> None:
@@ -119,7 +120,48 @@ class TraceService:
         """Fetch cached audit packet or build + cache it (C4 §6)."""
         if self._store.get_trace(trace_id) is None:
             raise KeyError(f"trace {trace_id} not found")
-        cached = self._audit.get_audit(trace_id, as_of=as_of, view_ver=view_ver)
+        normalized_as_of = _normalize_as_of(as_of)
+        cached = self._audit.get_audit(trace_id, as_of=normalized_as_of, view_ver=view_ver)
         if cached is not None:
             return cached
-        return self._audit.build_and_cache_audit(trace_id, as_of=as_of, view_ver=view_ver)
+        return self._audit.build_and_cache_audit(
+            trace_id,
+            as_of=normalized_as_of,
+            view_ver=view_ver,
+        )
+
+    def create_approval(self, *, trace_id: UUID, approver_entity_id: UUID) -> TraceApproval:
+        if self._store.get_trace(trace_id) is None:
+            raise KeyError(f"trace {trace_id} not found")
+        return self._store.create_approval(
+            trace_id=trace_id,
+            approver_entity_id=approver_entity_id,
+        )
+
+    def decide_approval(
+        self,
+        *,
+        trace_id: UUID,
+        approval_id: UUID,
+        decision: str,
+        reason: str | None = None,
+    ) -> TraceApproval:
+        if self._store.get_trace(trace_id) is None:
+            raise KeyError(f"trace {trace_id} not found")
+        row = self._store.decide_approval(approval_id, decision=decision, reason=reason)
+        if row is None or row.trace_id != trace_id:
+            raise KeyError(f"approval {approval_id} not found")
+        return row
+
+    def list_approvals(self, trace_id: UUID) -> list[TraceApproval]:
+        if self._store.get_trace(trace_id) is None:
+            raise KeyError(f"trace {trace_id} not found")
+        return self._store.list_approvals(trace_id)
+
+
+def _normalize_as_of(value: datetime | None) -> datetime | None:
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        return value.replace(tzinfo=UTC)
+    return value.astimezone(UTC)

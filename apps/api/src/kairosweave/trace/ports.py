@@ -14,7 +14,14 @@ from datetime import UTC, datetime
 from typing import Any, Protocol, runtime_checkable
 from uuid import UUID, uuid4
 
-from kairosweave.trace.domain import AuditPacket, TraceEvent, TraceRecord, TraceStep, group_steps
+from kairosweave.trace.domain import (
+    AuditPacket,
+    TraceApproval,
+    TraceEvent,
+    TraceRecord,
+    TraceStep,
+    group_steps,
+)
 
 
 @runtime_checkable
@@ -44,6 +51,23 @@ class TraceStorePort(Protocol):
     def list_events(self, trace_id: UUID) -> list[TraceEvent]: ...
 
     def get_replay_steps(self, trace_id: UUID) -> list[TraceStep]: ...
+
+    def create_approval(
+        self,
+        *,
+        trace_id: UUID,
+        approver_entity_id: UUID,
+    ) -> TraceApproval: ...
+
+    def decide_approval(
+        self,
+        approval_id: UUID,
+        *,
+        decision: str,
+        reason: str | None = None,
+    ) -> TraceApproval | None: ...
+
+    def list_approvals(self, trace_id: UUID) -> list[TraceApproval]: ...
 
 
 @runtime_checkable
@@ -79,6 +103,7 @@ class FakeTraceStore:
         self._traces: dict[UUID, TraceRecord] = {}
         self._events: dict[UUID, list[TraceEvent]] = {}
         self._ikeys: set[str] = set()
+        self._approvals: dict[UUID, TraceApproval] = {}
 
     def create_trace(
         self,
@@ -137,6 +162,52 @@ class FakeTraceStore:
         """Group started/completed event pairs into replay steps via pure projector."""
         return group_steps(self.list_events(trace_id))
 
+    def create_approval(
+        self,
+        *,
+        trace_id: UUID,
+        approver_entity_id: UUID,
+    ) -> TraceApproval:
+        row = TraceApproval(
+            id=uuid4(),
+            trace_id=trace_id,
+            requested_at=datetime.now(tz=UTC),
+            approver_entity_id=approver_entity_id,
+            decided_at=None,
+            decision=None,
+            reason=None,
+        )
+        self._approvals[row.id] = row
+        return row
+
+    def decide_approval(
+        self,
+        approval_id: UUID,
+        *,
+        decision: str,
+        reason: str | None = None,
+    ) -> TraceApproval | None:
+        row = self._approvals.get(approval_id)
+        if row is None:
+            return None
+        if row.decision is not None:
+            return row
+        updated = TraceApproval(
+            id=row.id,
+            trace_id=row.trace_id,
+            requested_at=row.requested_at,
+            approver_entity_id=row.approver_entity_id,
+            decided_at=datetime.now(tz=UTC),
+            decision=decision,
+            reason=reason,
+        )
+        self._approvals[approval_id] = updated
+        return updated
+
+    def list_approvals(self, trace_id: UUID) -> list[TraceApproval]:
+        rows = [row for row in self._approvals.values() if row.trace_id == trace_id]
+        return sorted(rows, key=lambda row: row.requested_at)
+
 
 class FakeAuditAdapter:
     """In-memory AuditPort for unit testing."""
@@ -145,8 +216,9 @@ class FakeAuditAdapter:
         self._store = store
         self._cache: dict[str, AuditPacket] = {}
 
-    def _cache_key(self, trace_id: UUID, view_ver: int) -> str:
-        return f"{trace_id}:{view_ver}"
+    @staticmethod
+    def _cache_key(trace_id: UUID, view_ver: int, as_of: datetime) -> str:
+        return f"{trace_id}:{view_ver}:{as_of.isoformat()}"
 
     def get_audit(
         self,
@@ -155,7 +227,9 @@ class FakeAuditAdapter:
         as_of: datetime | None = None,
         view_ver: int = 1,
     ) -> AuditPacket | None:
-        return self._cache.get(self._cache_key(trace_id, view_ver))
+        if as_of is None:
+            return None
+        return self._cache.get(self._cache_key(trace_id, view_ver, as_of))
 
     def build_and_cache_audit(
         self,
@@ -164,22 +238,38 @@ class FakeAuditAdapter:
         as_of: datetime | None = None,
         view_ver: int = 1,
     ) -> AuditPacket:
-        key = self._cache_key(trace_id, view_ver)
+        effective_as_of = as_of or datetime.now(tz=UTC)
+        key = self._cache_key(trace_id, view_ver, effective_as_of)
         if key in self._cache:
             return self._cache[key]
         events = self._store.list_events(trace_id)
         packet = AuditPacket(
             trace_id=trace_id,
             view_ver=view_ver,
-            why={"event_count": len(events)},
+            why={
+                "event_count": len(events),
+                "approval_count": len(self._store.list_approvals(trace_id)),
+            },
             evidence=[],
             facts_as_of=[],
+            approvals=[
+                {
+                    "id": str(row.id),
+                    "requested_at": row.requested_at.isoformat(),
+                    "approver_entity_id": str(row.approver_entity_id),
+                    "decided_at": row.decided_at.isoformat() if row.decided_at else None,
+                    "decision": row.decision,
+                    "reason": row.reason,
+                }
+                for row in self._store.list_approvals(trace_id)
+            ],
             writes=[
                 {"seq": e.seq, "kind": e.kind, "payload": e.payload}
                 for e in events
                 if e.kind.startswith("write.")
             ],
-            as_of=as_of or datetime.now(tz=UTC),
+            policy={},
+            as_of=effective_as_of,
         )
         self._cache[key] = packet
         return packet

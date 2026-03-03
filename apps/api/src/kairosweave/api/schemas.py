@@ -281,6 +281,7 @@ class SimilarSpec(BaseModel):
     snapshot_id: UUID | None = None
     as_of: datetime | None = None
     k: int = Field(10, ge=1, le=50)
+    debug: bool = False
 
 
 class SimilarItem(BaseModel):
@@ -321,7 +322,7 @@ class PrecedentOut(BaseModel):
 
 class OutcomeIn(BaseModel):
     trace_id: UUID
-    metric: str = Field(min_length=1, max_length=128, pattern=r"^[^\x00]+$")
+    metric: str = Field(min_length=1, max_length=128, pattern=r"^[^\x00]*\S[^\x00]*$")
     value: float = Field(allow_inf_nan=False)
     observed_at: datetime
     linked_fact_id: UUID | None = None
@@ -340,7 +341,7 @@ class OutcomeOut(BaseModel):
 
 class SimulateIn(BaseModel):
     trace_id: UUID
-    metric: str = Field(min_length=1, max_length=128, pattern=r"^[^\x00]+$")
+    metric: str = Field(min_length=1, max_length=128, pattern=r"^[^\x00]*\S[^\x00]*$")
     as_of: datetime | None = None
     snapshot_id: UUID | None = None
     k: int = Field(5, ge=1, le=20)

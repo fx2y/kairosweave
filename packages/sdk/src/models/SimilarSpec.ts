@@ -27,6 +27,12 @@ export interface SimilarSpec {
   asOf?: Date | null;
   /**
    *
+   * @type {boolean}
+   * @memberof SimilarSpec
+   */
+  debug?: boolean;
+  /**
+   *
    * @type {number}
    * @memberof SimilarSpec
    */
@@ -70,6 +76,7 @@ export function SimilarSpecFromJSONTyped(json: any, ignoreDiscriminator: boolean
   }
   return {
     asOf: json['as_of'] == null ? undefined : new Date(json['as_of']),
+    debug: json['debug'] == null ? undefined : json['debug'],
     k: json['k'] == null ? undefined : json['k'],
     nodeId: json['node_id'],
     nodeType: json['node_type'],
@@ -91,6 +98,7 @@ export function SimilarSpecToJSONTyped(
 
   return {
     as_of: value['asOf'] === null ? null : (value['asOf'] as any)?.toISOString(),
+    debug: value['debug'],
     k: value['k'],
     node_id: value['nodeId'],
     node_type: value['nodeType'],

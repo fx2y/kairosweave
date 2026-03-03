@@ -14,6 +14,9 @@
 
 import * as runtime from '../runtime';
 import type {
+  ApprovalCreateIn,
+  ApprovalDecisionIn,
+  ApprovalOut,
   AuditOut,
   Problem,
   ReplayOut,
@@ -24,6 +27,12 @@ import type {
   TraceOut,
 } from '../models/index';
 import {
+  ApprovalCreateInFromJSON,
+  ApprovalCreateInToJSON,
+  ApprovalDecisionInFromJSON,
+  ApprovalDecisionInToJSON,
+  ApprovalOutFromJSON,
+  ApprovalOutToJSON,
   AuditOutFromJSON,
   AuditOutToJSON,
   ProblemFromJSON,
@@ -47,9 +56,20 @@ export interface AppendEventApiV1TracesTraceIdEventsPostRequest {
   traceEventIn: TraceEventIn;
 }
 
+export interface CreateApprovalApiV1TracesTraceIdApprovalsPostRequest {
+  traceId: string;
+  approvalCreateIn: ApprovalCreateIn;
+}
+
 export interface CreateTraceApiV1TracesPostRequest {
   traceCreateIn: TraceCreateIn;
   traceparent?: string | null;
+}
+
+export interface DecideApprovalApiV1TracesTraceIdApprovalsApprovalIdDecisionPostRequest {
+  traceId: string;
+  approvalId: string;
+  approvalDecisionIn: ApprovalDecisionIn;
 }
 
 export interface GetAuditApiV1TracesTraceIdAuditGetRequest {
@@ -63,6 +83,10 @@ export interface GetReplayApiV1TracesTraceIdReplayGetRequest {
 }
 
 export interface GetTraceApiV1TracesTraceIdGetRequest {
+  traceId: string;
+}
+
+export interface ListApprovalsApiV1TracesTraceIdApprovalsGetRequest {
   traceId: string;
 }
 
@@ -134,6 +158,67 @@ export class TracesApi extends runtime.BaseAPI {
   }
 
   /**
+   * Create Approval
+   */
+  async createApprovalApiV1TracesTraceIdApprovalsPostRaw(
+    requestParameters: CreateApprovalApiV1TracesTraceIdApprovalsPostRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<runtime.ApiResponse<ApprovalOut>> {
+    if (requestParameters['traceId'] == null) {
+      throw new runtime.RequiredError(
+        'traceId',
+        'Required parameter "traceId" was null or undefined when calling createApprovalApiV1TracesTraceIdApprovalsPost().',
+      );
+    }
+
+    if (requestParameters['approvalCreateIn'] == null) {
+      throw new runtime.RequiredError(
+        'approvalCreateIn',
+        'Required parameter "approvalCreateIn" was null or undefined when calling createApprovalApiV1TracesTraceIdApprovalsPost().',
+      );
+    }
+
+    const queryParameters: any = {};
+
+    const headerParameters: runtime.HTTPHeaders = {};
+
+    headerParameters['Content-Type'] = 'application/json';
+
+    let urlPath = `/api/v1/traces/{trace_id}/approvals`;
+    urlPath = urlPath.replace(
+      `{${'trace_id'}}`,
+      encodeURIComponent(String(requestParameters['traceId'])),
+    );
+
+    const response = await this.request(
+      {
+        path: urlPath,
+        method: 'POST',
+        headers: headerParameters,
+        query: queryParameters,
+        body: ApprovalCreateInToJSON(requestParameters['approvalCreateIn']),
+      },
+      initOverrides,
+    );
+
+    return new runtime.JSONApiResponse(response, (jsonValue) => ApprovalOutFromJSON(jsonValue));
+  }
+
+  /**
+   * Create Approval
+   */
+  async createApprovalApiV1TracesTraceIdApprovalsPost(
+    requestParameters: CreateApprovalApiV1TracesTraceIdApprovalsPostRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<ApprovalOut> {
+    const response = await this.createApprovalApiV1TracesTraceIdApprovalsPostRaw(
+      requestParameters,
+      initOverrides,
+    );
+    return await response.value();
+  }
+
+  /**
    * POST /traces – create a new decision trace (C4 §2).  Requires policy_id, policy_ver, context_bundle_hash; traceparent optional (W3C propagation). Returns trace_id; use trace_id to append events.
    * Create Trace
    */
@@ -183,6 +268,78 @@ export class TracesApi extends runtime.BaseAPI {
     initOverrides?: RequestInit | runtime.InitOverrideFunction,
   ): Promise<TraceCreateOut> {
     const response = await this.createTraceApiV1TracesPostRaw(requestParameters, initOverrides);
+    return await response.value();
+  }
+
+  /**
+   * Decide Approval
+   */
+  async decideApprovalApiV1TracesTraceIdApprovalsApprovalIdDecisionPostRaw(
+    requestParameters: DecideApprovalApiV1TracesTraceIdApprovalsApprovalIdDecisionPostRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<runtime.ApiResponse<ApprovalOut>> {
+    if (requestParameters['traceId'] == null) {
+      throw new runtime.RequiredError(
+        'traceId',
+        'Required parameter "traceId" was null or undefined when calling decideApprovalApiV1TracesTraceIdApprovalsApprovalIdDecisionPost().',
+      );
+    }
+
+    if (requestParameters['approvalId'] == null) {
+      throw new runtime.RequiredError(
+        'approvalId',
+        'Required parameter "approvalId" was null or undefined when calling decideApprovalApiV1TracesTraceIdApprovalsApprovalIdDecisionPost().',
+      );
+    }
+
+    if (requestParameters['approvalDecisionIn'] == null) {
+      throw new runtime.RequiredError(
+        'approvalDecisionIn',
+        'Required parameter "approvalDecisionIn" was null or undefined when calling decideApprovalApiV1TracesTraceIdApprovalsApprovalIdDecisionPost().',
+      );
+    }
+
+    const queryParameters: any = {};
+
+    const headerParameters: runtime.HTTPHeaders = {};
+
+    headerParameters['Content-Type'] = 'application/json';
+
+    let urlPath = `/api/v1/traces/{trace_id}/approvals/{approval_id}/decision`;
+    urlPath = urlPath.replace(
+      `{${'trace_id'}}`,
+      encodeURIComponent(String(requestParameters['traceId'])),
+    );
+    urlPath = urlPath.replace(
+      `{${'approval_id'}}`,
+      encodeURIComponent(String(requestParameters['approvalId'])),
+    );
+
+    const response = await this.request(
+      {
+        path: urlPath,
+        method: 'POST',
+        headers: headerParameters,
+        query: queryParameters,
+        body: ApprovalDecisionInToJSON(requestParameters['approvalDecisionIn']),
+      },
+      initOverrides,
+    );
+
+    return new runtime.JSONApiResponse(response, (jsonValue) => ApprovalOutFromJSON(jsonValue));
+  }
+
+  /**
+   * Decide Approval
+   */
+  async decideApprovalApiV1TracesTraceIdApprovalsApprovalIdDecisionPost(
+    requestParameters: DecideApprovalApiV1TracesTraceIdApprovalsApprovalIdDecisionPostRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<ApprovalOut> {
+    const response = await this.decideApprovalApiV1TracesTraceIdApprovalsApprovalIdDecisionPostRaw(
+      requestParameters,
+      initOverrides,
+    );
     return await response.value();
   }
 
@@ -347,6 +504,57 @@ export class TracesApi extends runtime.BaseAPI {
     initOverrides?: RequestInit | runtime.InitOverrideFunction,
   ): Promise<TraceOut> {
     const response = await this.getTraceApiV1TracesTraceIdGetRaw(requestParameters, initOverrides);
+    return await response.value();
+  }
+
+  /**
+   * List Approvals
+   */
+  async listApprovalsApiV1TracesTraceIdApprovalsGetRaw(
+    requestParameters: ListApprovalsApiV1TracesTraceIdApprovalsGetRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<runtime.ApiResponse<Array<ApprovalOut>>> {
+    if (requestParameters['traceId'] == null) {
+      throw new runtime.RequiredError(
+        'traceId',
+        'Required parameter "traceId" was null or undefined when calling listApprovalsApiV1TracesTraceIdApprovalsGet().',
+      );
+    }
+
+    const queryParameters: any = {};
+
+    const headerParameters: runtime.HTTPHeaders = {};
+
+    let urlPath = `/api/v1/traces/{trace_id}/approvals`;
+    urlPath = urlPath.replace(
+      `{${'trace_id'}}`,
+      encodeURIComponent(String(requestParameters['traceId'])),
+    );
+
+    const response = await this.request(
+      {
+        path: urlPath,
+        method: 'GET',
+        headers: headerParameters,
+        query: queryParameters,
+      },
+      initOverrides,
+    );
+
+    return new runtime.JSONApiResponse(response, (jsonValue) => jsonValue.map(ApprovalOutFromJSON));
+  }
+
+  /**
+   * List Approvals
+   */
+  async listApprovalsApiV1TracesTraceIdApprovalsGet(
+    requestParameters: ListApprovalsApiV1TracesTraceIdApprovalsGetRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<Array<ApprovalOut>> {
+    const response = await this.listApprovalsApiV1TracesTraceIdApprovalsGetRaw(
+      requestParameters,
+      initOverrides,
+    );
     return await response.value();
   }
 }

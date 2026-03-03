@@ -12,7 +12,7 @@ web_url="http://${web_host}:${web_port}"
 log_file=".cache/mise/web.log"
 mkdir -p .cache/mise
 
-pnpm -C apps/web exec next start --hostname "${web_host}" --port "${web_port}" >"${log_file}" 2>&1 &
+fnox exec -- pnpm -C apps/web exec next start --hostname "${web_host}" --port "${web_port}" >"${log_file}" 2>&1 &
 server_pid="$!"
 
 cleanup() {

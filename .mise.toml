@@ -204,11 +204,15 @@ outputs = [".cache/mise/openapi-check.stamp"]
 description = "schemathesis property tests from committed openapi"
 depends = ["_deps-py", "openapi:check"]
 run = [
-  "API_PORT=8003 fnox exec -- ./apps/api/scripts/with_api.sh schemathesis run packages/contracts/openapi.json --url http://127.0.0.1:8003 --checks all --exclude-checks negative_data_rejection --warnings missing_auth,missing_test_data,missing_deserializer,unused_openapi_auth,unsupported_regex",
+  "API_PORT=8003 fnox exec -- ./apps/api/scripts/with_api.sh bash -lc 'API_BASE=http://127.0.0.1:8003 fnox exec -- uv run python apps/api/scripts/api_contract_seed.py && schemathesis run packages/contracts/openapi.json --url http://127.0.0.1:8003 --checks all --exclude-checks negative_data_rejection --warnings missing_auth,missing_test_data,missing_deserializer,unused_openapi_auth,unsupported_regex'",
   "mkdir -p .cache/mise",
   "touch .cache/mise/api-contract.stamp"
 ]
-sources = ["packages/contracts/openapi.json", "apps/api/src/**/*.py"]
+sources = [
+  "packages/contracts/openapi.json",
+  "apps/api/src/**/*.py",
+  "apps/api/scripts/api_contract_seed.py",
+]
 outputs = [".cache/mise/api-contract.stamp"]
 
 [tasks.smoke]
@@ -359,6 +363,31 @@ sources = [
 ]
 outputs = [".cache/mise/web-smoke.stamp"]
 
+[tasks."web:e2e"]
+description = "Playwright browser flow: trace replay -> audit -> time -> graph"
+depends = ["db:seed", "web:build", "_deps-web"]
+run = [
+  "fnox exec -- pnpm -C apps/web exec playwright install chromium",
+  "API_PORT=8000 fnox exec -- ./apps/api/scripts/with_api.sh bash -lc 'WEB_PORT=3007 NEXT_PUBLIC_API_URL=http://127.0.0.1:8000 ./apps/web/scripts/with_web.sh fnox exec -- pnpm -C apps/web exec playwright test -c playwright.config.ts'",
+  "mkdir -p .cache/mise",
+  "touch .cache/mise/web-e2e.stamp"
+]
+sources = [
+  "apps/web/app/**",
+  "apps/web/components/**",
+  "apps/web/lib/**",
+  "apps/web/e2e/**",
+  "apps/web/playwright.config.ts",
+  "apps/web/package.json",
+  "apps/web/next.config.ts",
+  "apps/web/scripts/**",
+  "apps/api/src/**",
+  "apps/api/scripts/with_api.sh",
+  "packages/contracts/openapi.json",
+  "packages/sdk/src/**"
+]
+outputs = [".cache/mise/web-e2e.stamp"]
+
 # ---------------------------------------------------------------------------
 # C4 trace bounded context: placeholder tasks (wired in Wave-1; impls in Wave-2/3)
 # ---------------------------------------------------------------------------
@@ -412,7 +441,7 @@ run = [
   { tasks = ["sdk:check"] },
   { tasks = ["sdk:drift"] },
   { tasks = ["pre-commit"] },
-  { tasks = ["smoke", "openapi:check", "api-contract", "e2e-smoke", "web:smoke"] },
+  { tasks = ["smoke", "openapi:check", "api-contract", "e2e-smoke", "web:smoke", "web:e2e"] },
   { tasks = ["temporal:replay-test", "worldmodel:test"] },
   "mkdir -p .cache/mise",
   "touch .cache/mise/verify.stamp",

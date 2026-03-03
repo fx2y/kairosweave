@@ -176,6 +176,7 @@ def test_worldmodel_similarity_perf_and_planner_smoke(
         "node_id": str(traces[0]),
         "snapshot_id": str(snapshot_id),
         "k": 5,
+        "debug": True,
     }
 
     start = time.perf_counter()
@@ -191,6 +192,48 @@ def test_worldmodel_similarity_perf_and_planner_smoke(
     assert scores == sorted(scores, reverse=True)
     planner = payload["planner"].lower()
     assert "node_embed_hnsw" in planner or "index" in planner
+
+
+def test_worldmodel_similar_resolves_snapshot_from_as_of(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    fact_id, entity_id = _seed_fact(db_session)
+    trace_id = _create_trace(client, "policy.asof", 1)
+    _append_event(
+        client,
+        trace_id,
+        seq_key="1",
+        kind="tool.call.started",
+        payload={"fact_id": str(fact_id), "entity_id": str(entity_id)},
+    )
+
+    early = client.post(
+        "/api/v1/worldmodel/snapshot/build",
+        json={"as_of": "2030-01-01T00:00:00+00:00"},
+    )
+    late = client.post(
+        "/api/v1/worldmodel/snapshot/build",
+        json={"as_of": "2030-02-01T00:00:00+00:00"},
+    )
+    assert early.status_code == 200
+    assert late.status_code == 200
+    early_id = early.json()["snapshot_id"]
+
+    emb = client.post("/api/v1/worldmodel/embedding/build", json={"snapshot_id": early_id})
+    assert emb.status_code == 200
+
+    resp = client.post(
+        "/api/v1/worldmodel/similar",
+        json={
+            "node_type": "trace",
+            "node_id": str(trace_id),
+            "as_of": "2030-01-15T00:00:00+00:00",
+            "k": 3,
+        },
+    )
+    assert resp.status_code == 200
+    assert resp.json()["snapshot_id"] == early_id
 
 
 def test_worldmodel_precedent_stability_same_trace_asof(
@@ -333,3 +376,18 @@ def test_worldmodel_outcome_simulate_eval_flow(
     )
     assert board_get_invalid.status_code == 200
     assert board_get_invalid.json()["snapshot_id"] == str(snapshot_id)
+
+
+def test_worldmodel_outcome_rejects_whitespace_metric(client: TestClient) -> None:
+    trace_id = _create_trace(client, "policy.metric", 1)
+    resp = client.post(
+        "/api/v1/worldmodel/outcomes",
+        json={
+            "trace_id": str(trace_id),
+            "metric": "   ",
+            "value": 1.0,
+            "observed_at": "2026-01-20T01:00:00+00:00",
+            "meta": {},
+        },
+    )
+    assert resp.status_code == 422

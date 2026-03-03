@@ -6,6 +6,7 @@ Internal infra (DB repos) NOT exported here – depend on ports, not concrete im
 
 from kairosweave.trace.domain import (
     AuditPacket,
+    TraceApproval,
     TraceEvent,
     TraceEventKind,
     TraceRecord,
@@ -18,6 +19,7 @@ __all__ = [
     "AuditPort",
     "FakeAuditAdapter",
     "FakeTraceStore",
+    "TraceApproval",
     "TraceEvent",
     "TraceEventKind",
     "TraceRecord",

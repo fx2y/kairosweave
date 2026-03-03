@@ -173,9 +173,10 @@ class WorldModelService:
         snapshot_id: UUID | None,
         k: int,
         as_of: datetime | None,
+        debug: bool = False,
     ) -> tuple[list[dict[str, Any]], SnapshotRow, str]:
         as_of_utc = normalize_as_of(as_of)
-        snapshot = self._resolve_snapshot(snapshot_id)
+        snapshot = self._resolve_snapshot(snapshot_id, as_of_utc)
         emb = self._world.get_embedding(
             snapshot_id=snapshot.id,
             node_type=node_type,
@@ -256,13 +257,15 @@ class WorldModelService:
             for nid, score in ranked
         ]
 
-        explain = self._world.explain_structural_similar(
-            snapshot_id=snapshot.id,
-            node_type=node_type,
-            node_id=node_id,
-            emb=emb,
-            k=max(k, 1),
-        )
+        explain = "disabled"
+        if debug:
+            explain = self._world.explain_structural_similar(
+                snapshot_id=snapshot.id,
+                node_type=node_type,
+                node_id=node_id,
+                emb=emb,
+                k=max(k, 1),
+            )
         return items, snapshot, explain
 
     def persist_precedents(
@@ -276,8 +279,9 @@ class WorldModelService:
         if not self._world.trace_exists(trace_id):
             raise KeyError(f"trace {trace_id} not found")
 
-        snapshot = self._resolve_snapshot(snapshot_id)
-        as_of_utc = normalize_as_of(as_of) or snapshot.as_of or datetime.now(tz=UTC)
+        as_of_utc = normalize_as_of(as_of)
+        snapshot = self._resolve_snapshot(snapshot_id, as_of_utc)
+        as_of_utc = as_of_utc or snapshot.as_of or datetime.now(tz=UTC)
 
         existing = self._world.list_precedents(trace_id=trace_id, as_of=as_of_utc)
         if existing:
@@ -342,6 +346,8 @@ class WorldModelService:
             raise KeyError(f"trace {trace_id} not found")
 
         clean_metric = str(sanitize_json(metric)).strip()
+        if not clean_metric:
+            raise ValueError("metric must contain non-whitespace characters")
         clean_meta = sanitize_json(meta)
         if not isinstance(clean_meta, dict):
             clean_meta = {}
@@ -424,7 +430,7 @@ class WorldModelService:
         }
 
     def run_eval(self, *, snapshot_id: UUID | None) -> tuple[ScoreboardRow, SnapshotRow]:
-        snapshot = self._resolve_snapshot(snapshot_id)
+        snapshot = self._resolve_snapshot(snapshot_id, None)
 
         cases = self._world.list_precedent_cases(snapshot_id=snapshot.id)
         hits = 0
@@ -507,12 +513,17 @@ class WorldModelService:
     # Internal helpers
     # ------------------------------------------------------------------
 
-    def _resolve_snapshot(self, snapshot_id: UUID | None) -> SnapshotRow:
-        snapshot = (
-            self._world.get_snapshot(snapshot_id)
-            if snapshot_id is not None
-            else self._world.latest_snapshot()
-        )
+    def _resolve_snapshot(
+        self,
+        snapshot_id: UUID | None,
+        as_of: datetime | None,
+    ) -> SnapshotRow:
+        if snapshot_id is not None:
+            snapshot = self._world.get_snapshot(snapshot_id)
+        elif as_of is not None:
+            snapshot = self._world.latest_snapshot_as_of(as_of)
+        else:
+            snapshot = self._world.latest_snapshot()
         if snapshot is None:
             raise KeyError("snapshot not found")
         return snapshot

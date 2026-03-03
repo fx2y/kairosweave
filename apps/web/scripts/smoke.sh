@@ -7,13 +7,21 @@ if [ -z "${WEB_URL:-}" ]; then
 fi
 
 html_file="$(mktemp)"
-trap 'rm -f "${html_file}"' EXIT
+facts_file="$(mktemp)"
+score_file="$(mktemp)"
+trap 'rm -f "${html_file}" "${facts_file}" "${score_file}"' EXIT
 
 curl -fsS "${WEB_URL}/" >"${html_file}"
 grep -Fq "Contract-first evidence graph." "${html_file}"
 grep -Fq "System Health" "${html_file}"
 grep -Fq "Entity Search" "${html_file}"
 grep -Fq "Context Bundle" "${html_file}"
+
+curl -fsS "${WEB_URL}/facts" >"${facts_file}"
+grep -Fq "Virtualized Fact Table" "${facts_file}"
+
+curl -fsS "${WEB_URL}/scoreboard" >"${score_file}"
+grep -Fq "Offline Eval Scoreboard" "${score_file}"
 
 health_calls="$(grep -Fc 'GET /healthz HTTP/1.1" 200 OK' .cache/mise/api.log || true)"
 search_calls="$(grep -Fc 'GET /api/v1/entity/search?q=example HTTP/1.1" 200 OK' .cache/mise/api.log || true)"

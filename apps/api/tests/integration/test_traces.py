@@ -19,6 +19,7 @@ def _create_trace(client: TestClient) -> dict[str, object]:
     )
     assert response.status_code == 201
     assert response.headers["traceparent"] == _TRACEPARENT
+    assert response.headers["x-trace-run-id"].startswith("trace-run-")
     return response.json()
 
 
@@ -27,6 +28,7 @@ def test_create_trace_uses_header_traceparent(client: TestClient) -> None:
     trace_id = UUID(str(created["id"]))
 
     assert created["traceparent"] == _TRACEPARENT
+    assert str(created["run_id"]).startswith("trace-run-")
 
     fetched = client.get(f"/api/v1/traces/{trace_id}")
     assert fetched.status_code == 200
@@ -94,13 +96,54 @@ def test_audit_returns_write_packet_and_ignores_invalid_as_of(client: TestClient
     assert packet["trace_id"] == str(trace_id)
     assert packet["view_ver"] == 1
     assert packet["why"]["event_count"] == 1
+    assert packet["approvals"] == []
+    assert packet["policy"]["policy_id"] == "policy.trace"
     assert packet["writes"] == [
         {
             "seq": 1,
             "kind": "write.committed",
             "payload": {"resource_kind": "fact", "resource_id": "f-1"},
+            "link": {"resource_kind": "fact", "resource_id": "f-1"},
         }
     ]
+
+
+def test_approval_lifecycle_exposed_via_routes_and_audit(client: TestClient) -> None:
+    created = _create_trace(client)
+    trace_id = UUID(str(created["id"]))
+
+    create_resp = client.post(
+        f"/api/v1/traces/{trace_id}/approvals",
+        json={"approver_entity_id": "00000000-0000-0000-0000-000000000abc"},
+    )
+    assert create_resp.status_code == 201
+    approval = create_resp.json()
+    approval_id = approval["id"]
+    assert approval["decision"] is None
+
+    decide_resp = client.post(
+        f"/api/v1/traces/{trace_id}/approvals/{approval_id}/decision",
+        json={"decision": "approved", "reason": "risk accepted"},
+    )
+    assert decide_resp.status_code == 200
+    decided = decide_resp.json()
+    assert decided["decision"] == "approved"
+    assert decided["reason"] == "risk accepted"
+
+    list_resp = client.get(f"/api/v1/traces/{trace_id}/approvals")
+    assert list_resp.status_code == 200
+    assert len(list_resp.json()) == 1
+    assert list_resp.json()[0]["id"] == approval_id
+
+    audit = client.get(
+        f"/api/v1/traces/{trace_id}/audit",
+        params={"as_of": "2026-01-20T00:00:00+00:00"},
+    )
+    assert audit.status_code == 200
+    approvals = audit.json()["approvals"]
+    assert len(approvals) == 1
+    assert approvals[0]["id"] == approval_id
+    assert approvals[0]["decision"] == "approved"
 
 
 def test_trace_errors_surface_404_and_422(client: TestClient) -> None:

@@ -61,13 +61,13 @@ class TestAppendEvent:
         e1 = svc.append_event(
             trace_id=r.id,
             kind=TraceEventKind.POLICY_EVAL_STARTED,
-            payload={},
+            payload={"policy_id": "p"},
             idempotency_key="k1",
         )
         e2 = svc.append_event(
             trace_id=r.id,
             kind=TraceEventKind.POLICY_EVAL_COMPLETED,
-            payload={"result": "allow"},
+            payload={"decision": "allow"},
             idempotency_key="k2",
         )
         assert e1.seq == 1
@@ -77,10 +77,16 @@ class TestAppendEvent:
         svc = make_svc()
         r = svc.create_trace(policy_id="p", policy_ver=1, context_bundle_hash="h")
         e1 = svc.append_event(
-            trace_id=r.id, kind="tool.call.started", payload={}, idempotency_key="dup"
+            trace_id=r.id,
+            kind="tool.call.started",
+            payload={"tool": "search"},
+            idempotency_key="dup",
         )
         e2 = svc.append_event(
-            trace_id=r.id, kind="tool.call.started", payload={}, idempotency_key="dup"
+            trace_id=r.id,
+            kind="tool.call.started",
+            payload={"tool": "search"},
+            idempotency_key="dup",
         )
         assert e1.seq == e2.seq  # same event returned
 
@@ -100,9 +106,17 @@ class TestReplay:
     def test_replay_groups_started_completed(self) -> None:
         svc = make_svc()
         r = svc.create_trace(policy_id="p", policy_ver=1, context_bundle_hash="h")
-        svc.append_event(trace_id=r.id, kind="tool.call.started", payload={}, idempotency_key="s1")
         svc.append_event(
-            trace_id=r.id, kind="tool.call.completed", payload={}, idempotency_key="s2"
+            trace_id=r.id,
+            kind="tool.call.started",
+            payload={"tool": "search"},
+            idempotency_key="s1",
+        )
+        svc.append_event(
+            trace_id=r.id,
+            kind="tool.call.completed",
+            payload={"tool": "search", "ok": True},
+            idempotency_key="s2",
         )
         steps = svc.get_replay(r.id)
         assert len(steps) == 1
@@ -121,7 +135,10 @@ class TestAudit:
         svc = make_svc()
         r = svc.create_trace(policy_id="p", policy_ver=1, context_bundle_hash="h")
         svc.append_event(
-            trace_id=r.id, kind="write.proposed", payload={"item": "x"}, idempotency_key="w1"
+            trace_id=r.id,
+            kind="write.proposed",
+            payload={"resource_kind": "fact", "resource_id": "f-1"},
+            idempotency_key="w1",
         )
         packet = svc.get_audit(r.id)
         assert packet.trace_id == r.id
@@ -130,8 +147,9 @@ class TestAudit:
     def test_audit_cached_on_second_call(self) -> None:
         svc = make_svc()
         r = svc.create_trace(policy_id="p", policy_ver=1, context_bundle_hash="h")
-        p1 = svc.get_audit(r.id)
-        p2 = svc.get_audit(r.id)
+        as_of = datetime(2026, 1, 1, tzinfo=UTC)
+        p1 = svc.get_audit(r.id, as_of=as_of)
+        p2 = svc.get_audit(r.id, as_of=as_of)
         assert p1 is p2  # same cached object
 
 
@@ -147,11 +165,10 @@ class TestNamespaceSeparation:
 
     def test_trace_id_not_fact_source_run_id(self) -> None:
         """Explicit documentation test: two independent IDs must never collide by design."""
-        content_id = uuid4()  # simulates fact.source_run_id
+        content_id = UUID("00000000-0000-0000-0000-000000000123")  # simulates fact.source_run_id
         svc = make_svc()
         r = svc.create_trace(policy_id="p", policy_ver=1, context_bundle_hash="h")
-        # A real TraceRecord.id must differ from a content ingestion UUID
-        assert r.id != content_id or True  # always true; documents namespace intent
+        assert r.id != content_id
 
 
 def _audit_hash(packet: AuditPacket) -> str:
@@ -162,7 +179,9 @@ def _audit_hash(packet: AuditPacket) -> str:
         "why": packet.why,
         "evidence": packet.evidence,
         "facts_as_of": packet.facts_as_of,
+        "approvals": packet.approvals,
         "writes": packet.writes,
+        "policy": packet.policy,
         "as_of": packet.as_of.isoformat(),
     }
     return hashlib.sha256(json.dumps(d, sort_keys=True).encode()).hexdigest()
@@ -196,7 +215,7 @@ class TestAuditDeterminism:
         svc.append_event(
             trace_id=self._FIXED_TRACE_ID,
             kind=TraceEventKind.WRITE_COMMITTED,
-            payload={"resource": "r1"},
+            payload={"resource_kind": "fact", "resource_id": "f-1"},
             idempotency_key="ev-1",
         )
         return svc.get_audit(self._FIXED_TRACE_ID, as_of=self._FIXED_AS_OF)
@@ -217,3 +236,14 @@ class TestAuditDeterminism:
         """Fixed as_of must survive round-trip through AuditPacket."""
         packet = self._build_packet()
         assert packet.as_of == self._FIXED_AS_OF
+
+    def test_cache_key_scoped_by_as_of(self) -> None:
+        svc = make_svc()
+        trace = svc.create_trace(policy_id="p", policy_ver=1, context_bundle_hash="h")
+        a1 = datetime(2026, 1, 1, tzinfo=UTC)
+        a2 = datetime(2026, 1, 2, tzinfo=UTC)
+        p1 = svc.get_audit(trace.id, as_of=a1)
+        p2 = svc.get_audit(trace.id, as_of=a2)
+        assert p1.as_of == a1
+        assert p2.as_of == a2
+        assert _audit_hash(p1) != _audit_hash(p2)

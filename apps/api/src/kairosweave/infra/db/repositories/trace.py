@@ -9,7 +9,7 @@ Seq allocation strategy:
   Prevents seq gaps from concurrent appends on the same trace.
 
 Idempotency: ON CONFLICT(trace_id,idempotency_key) DO NOTHING then fetch existing.
-Audit cache: stored as JSONB packet; AuditPacket serialized/deserialized with _pack/_unpack.
+Audit cache: stored as JSONB packet; key=(trace_id,view_ver,as_of) for temporal correctness.
 """
 
 from __future__ import annotations
@@ -22,6 +22,7 @@ from uuid import UUID
 from kairosweave.infra.db.models import (
     ApprovalRecord,
     AuditPacketCacheRecord,
+    PolicyVersionRecord,
     TraceEventRecord,
 )
 from kairosweave.infra.db.models import (
@@ -29,6 +30,7 @@ from kairosweave.infra.db.models import (
 )
 from kairosweave.trace.domain import (
     AuditPacket,
+    TraceApproval,
     TraceEvent,
     TraceRecord,
     TraceStep,
@@ -119,6 +121,12 @@ class TraceRepository:
         # Fetch via ORM to get ts / other defaults
         ev_record = self._session.get(TraceEventRecord, (trace_id, seq))
         assert ev_record is not None
+        self._insert_write_link(
+            trace_id=trace_id,
+            event_seq=seq,
+            kind=kind,
+            payload=payload,
+        )
         return self._to_domain_event(ev_record)
 
     def get_trace(self, trace_id: UUID) -> TraceRecord | None:
@@ -151,7 +159,15 @@ class TraceRepository:
         view_ver: int = 1,
     ) -> AuditPacket | None:
         """Fetch cached audit packet; None if not yet built."""
-        row = self._session.get(AuditPacketCacheRecord, (trace_id, view_ver))
+        if as_of is None:
+            return None
+        row = self._session.scalars(
+            select(AuditPacketCacheRecord).where(
+                AuditPacketCacheRecord.trace_id == trace_id,
+                AuditPacketCacheRecord.view_ver == view_ver,
+                AuditPacketCacheRecord.as_of == as_of,
+            )
+        ).first()
         if row is None:
             return None
         return self._unpack_audit(row)
@@ -166,26 +182,39 @@ class TraceRepository:
         """Build audit packet from events and upsert into cache (C4 §6)."""
         effective_as_of = as_of or datetime.now(tz=UTC)
         events = self.list_events(trace_id)
+        trace = self.get_trace(trace_id)
+        if trace is None:
+            raise KeyError(f"trace {trace_id} not found")
+        approvals = self.list_approvals(trace_id)
+        writes = self._build_write_entries(trace_id=trace_id, events=events)
+        fact_ids = self._extract_fact_ids(events)
+        facts_as_of = self._fetch_facts_as_of(fact_ids=fact_ids, as_of=effective_as_of)
+        evidence = self._fetch_evidence(fact_ids=fact_ids)
+        policy = self._fetch_policy_schema(policy_id=trace.policy_id, policy_ver=trace.policy_ver)
         packet = AuditPacket(
             trace_id=trace_id,
             view_ver=view_ver,
-            why={"event_count": len(events)},
-            evidence=[],
-            facts_as_of=[],
-            writes=[
-                {"seq": e.seq, "kind": e.kind, "payload": e.payload}
-                for e in events
-                if e.kind.startswith("write.")
-            ],
+            why={
+                "event_count": len(events),
+                "approval_count": len(approvals),
+                "write_count": len(writes),
+                "policy_id": trace.policy_id,
+                "policy_ver": trace.policy_ver,
+            },
+            evidence=evidence,
+            facts_as_of=facts_as_of,
+            approvals=[self._approval_to_dict(row) for row in approvals],
+            writes=writes,
+            policy=policy,
             as_of=effective_as_of,
         )
-        # Upsert cache row (ON CONFLICT DO UPDATE to refresh stale entries)
+        # Upsert cache row for exact (trace_id, view_ver, as_of) key.
         self._session.execute(
             text(
                 """
                 INSERT INTO audit_packet_cache(trace_id, view_ver, as_of, packet)
                 VALUES (:tid, :vv, :as_of, CAST(:packet AS jsonb))
-                ON CONFLICT (trace_id, view_ver) DO UPDATE
+                ON CONFLICT (trace_id, view_ver, as_of) DO UPDATE
                   SET packet = EXCLUDED.packet, as_of = EXCLUDED.as_of,
                       cached_at = now()
                 """
@@ -208,12 +237,12 @@ class TraceRepository:
         *,
         trace_id: UUID,
         approver_entity_id: UUID,
-    ) -> ApprovalRecord:
+    ) -> TraceApproval:
         """Create pending approval request for a trace exception."""
         row = ApprovalRecord(trace_id=trace_id, approver_entity_id=approver_entity_id)
         self._session.add(row)
         self._session.flush()
-        return row
+        return self._to_domain_approval(row)
 
     def decide_approval(
         self,
@@ -221,7 +250,7 @@ class TraceRepository:
         *,
         decision: str,
         reason: str | None = None,
-    ) -> ApprovalRecord | None:
+    ) -> TraceApproval | None:
         """Record approval decision (approved/denied); idempotent if already decided."""
         row = self._session.get(ApprovalRecord, approval_id)
         if row is None:
@@ -231,21 +260,213 @@ class TraceRepository:
             row.reason = reason
             row.decided_at = datetime.now(tz=UTC)
             self._session.flush()
-        return row
+        return self._to_domain_approval(row)
 
-    def list_approvals(self, trace_id: UUID) -> list[ApprovalRecord]:
+    def list_approvals(self, trace_id: UUID) -> list[TraceApproval]:
         """Return all approvals for a trace ordered by requested_at."""
-        return list(
-            self._session.scalars(
-                select(ApprovalRecord)
-                .where(ApprovalRecord.trace_id == trace_id)
-                .order_by(ApprovalRecord.requested_at.asc())
-            ).all()
-        )
+        rows = self._session.scalars(
+            select(ApprovalRecord)
+            .where(ApprovalRecord.trace_id == trace_id)
+            .order_by(ApprovalRecord.requested_at.asc())
+        ).all()
+        return [self._to_domain_approval(row) for row in rows]
 
     # ------------------------------------------------------------------
     # Private helpers
     # ------------------------------------------------------------------
+
+    def _insert_write_link(
+        self,
+        *,
+        trace_id: UUID,
+        event_seq: int,
+        kind: str,
+        payload: dict[str, Any],
+    ) -> None:
+        if not kind.startswith("write."):
+            return
+        resource_kind = payload.get("resource_kind")
+        resource_id = payload.get("resource_id")
+        if not isinstance(resource_kind, str) or not isinstance(resource_id, str):
+            return
+        self._session.execute(
+            text(
+                """
+                INSERT INTO write_event_link(trace_id, event_seq, resource_kind, resource_id)
+                VALUES (:trace_id, :event_seq, :resource_kind, :resource_id)
+                ON CONFLICT (trace_id, event_seq) DO NOTHING
+                """
+            ),
+            {
+                "trace_id": str(trace_id),
+                "event_seq": int(event_seq),
+                "resource_kind": resource_kind,
+                "resource_id": resource_id,
+            },
+        )
+
+    def _build_write_entries(
+        self,
+        *,
+        trace_id: UUID,
+        events: list[TraceEvent],
+    ) -> list[dict[str, Any]]:
+        link_rows = self._session.execute(
+            text(
+                """
+                SELECT event_seq, resource_kind, resource_id
+                FROM write_event_link
+                WHERE trace_id = :trace_id
+                ORDER BY event_seq
+                """
+            ),
+            {"trace_id": str(trace_id)},
+        ).fetchall()
+        links = {
+            int(row[0]): {"resource_kind": str(row[1]), "resource_id": str(row[2])}
+            for row in link_rows
+        }
+
+        out: list[dict[str, Any]] = []
+        for event in events:
+            if not event.kind.startswith("write."):
+                continue
+            link = links.get(event.seq)
+            if link is None:
+                rk = event.payload.get("resource_kind")
+                rid = event.payload.get("resource_id")
+                if isinstance(rk, str) and isinstance(rid, str):
+                    link = {"resource_kind": rk, "resource_id": rid}
+            out.append(
+                {
+                    "seq": event.seq,
+                    "kind": event.kind,
+                    "payload": event.payload,
+                    "link": link,
+                }
+            )
+        return out
+
+    @staticmethod
+    def _extract_fact_ids(events: list[TraceEvent]) -> list[UUID]:
+        seen: set[UUID] = set()
+        out: list[UUID] = []
+
+        def _push(value: Any) -> None:
+            if isinstance(value, UUID):
+                if value not in seen:
+                    seen.add(value)
+                    out.append(value)
+                return
+            if isinstance(value, str):
+                try:
+                    parsed = UUID(value)
+                except ValueError:
+                    return
+                if parsed not in seen:
+                    seen.add(parsed)
+                    out.append(parsed)
+                return
+            if isinstance(value, list):
+                for item in value:
+                    _push(item)
+                return
+            if isinstance(value, dict):
+                for key in ("fact_id", "linked_fact_id", "id"):
+                    if key in value:
+                        _push(value[key])
+
+        for event in events:
+            payload = event.payload
+            for key in ("fact_id", "linked_fact_id", "fact_ids", "facts"):
+                if key in payload:
+                    _push(payload[key])
+        return out
+
+    def _fetch_facts_as_of(
+        self,
+        *,
+        fact_ids: list[UUID],
+        as_of: datetime,
+    ) -> list[dict[str, Any]]:
+        if not fact_ids:
+            return []
+        ids_arr = "ARRAY[" + ",".join(f"'{fact_id!s}'::uuid" for fact_id in fact_ids) + "]::uuid[]"
+        rows = self._session.execute(
+            text(
+                f"""
+                SELECT
+                  f.id,
+                  f.assertion,
+                  f.status,
+                  f.confidence,
+                  lower(f.valid_range) AS valid_from,
+                  upper(f.valid_range) AS valid_to
+                FROM fact f
+                WHERE f.id = ANY({ids_arr})
+                  AND f.valid_range @> CAST(:as_of AS timestamptz)
+                ORDER BY f.id
+                """
+            ),
+            {"as_of": as_of.isoformat()},
+        ).fetchall()
+        return [
+            {
+                "fact_id": str(row[0]),
+                "assertion": str(row[1]),
+                "status": str(row[2]),
+                "confidence": float(row[3]),
+                "valid_from": row[4].isoformat() if row[4] else None,
+                "valid_to": row[5].isoformat() if row[5] else None,
+            }
+            for row in rows
+        ]
+
+    def _fetch_evidence(self, *, fact_ids: list[UUID]) -> list[dict[str, Any]]:
+        if not fact_ids:
+            return []
+        ids_arr = "ARRAY[" + ",".join(f"'{fact_id!s}'::uuid" for fact_id in fact_ids) + "]::uuid[]"
+        rows = self._session.execute(
+            text(
+                f"""
+                SELECT
+                  e.fact_id,
+                  e.content_id,
+                  c.uri,
+                  e.span,
+                  e.strength
+                FROM fact_evidence e
+                JOIN content c ON c.id = e.content_id
+                WHERE e.fact_id = ANY({ids_arr})
+                ORDER BY e.fact_id, e.content_id
+                """
+            )
+        ).fetchall()
+        return [
+            {
+                "fact_id": str(row[0]),
+                "content_id": str(row[1]),
+                "uri": str(row[2]) if row[2] is not None else None,
+                "span": dict(row[3] or {}),
+                "strength": float(row[4]),
+            }
+            for row in rows
+        ]
+
+    def _fetch_policy_schema(self, *, policy_id: str, policy_ver: int) -> dict[str, Any]:
+        row = self._session.scalars(
+            select(PolicyVersionRecord)
+            .where(
+                PolicyVersionRecord.policy_id == policy_id,
+                PolicyVersionRecord.ver == policy_ver,
+            )
+            .order_by(PolicyVersionRecord.created_at.desc())
+        ).first()
+        return {
+            "policy_id": policy_id,
+            "policy_ver": policy_ver,
+            "schema": row.schema if row is not None else None,
+        }
 
     @staticmethod
     def _to_domain_trace(record: TraceORMRecord) -> TraceRecord:
@@ -270,6 +491,29 @@ class TraceRepository:
         )
 
     @staticmethod
+    def _to_domain_approval(record: ApprovalRecord) -> TraceApproval:
+        return TraceApproval(
+            id=record.id,
+            trace_id=record.trace_id,
+            requested_at=record.requested_at,
+            approver_entity_id=record.approver_entity_id,
+            decided_at=record.decided_at,
+            decision=record.decision,
+            reason=record.reason,
+        )
+
+    @staticmethod
+    def _approval_to_dict(record: TraceApproval) -> dict[str, Any]:
+        return {
+            "id": str(record.id),
+            "requested_at": record.requested_at.isoformat(),
+            "approver_entity_id": str(record.approver_entity_id),
+            "decided_at": record.decided_at.isoformat() if record.decided_at else None,
+            "decision": record.decision,
+            "reason": record.reason,
+        }
+
+    @staticmethod
     def _pack_audit(packet: AuditPacket) -> dict[str, Any]:
         """Serialize AuditPacket to JSONB-storable dict."""
         return {
@@ -278,7 +522,9 @@ class TraceRepository:
             "why": packet.why,
             "evidence": packet.evidence,
             "facts_as_of": packet.facts_as_of,
+            "approvals": packet.approvals,
             "writes": packet.writes,
+            "policy": packet.policy,
             "as_of": packet.as_of.isoformat(),
         }
 
@@ -292,6 +538,8 @@ class TraceRepository:
             why=p["why"],
             evidence=p["evidence"],
             facts_as_of=p["facts_as_of"],
+            approvals=p.get("approvals", []),
             writes=p["writes"],
+            policy=p.get("policy", {}),
             as_of=datetime.fromisoformat(p["as_of"]),
         )

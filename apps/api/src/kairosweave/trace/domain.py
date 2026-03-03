@@ -38,13 +38,122 @@ class TraceEventKind(StrEnum):
 
 # ---------------------------------------------------------------------------
 # Versioned event kind allowlist + payload schemas (N-C4-DOM-EVT / SN2)
-# Schemas are permissive (object + any additionalProperties) at v1;
-# tighten per kind as contracts solidify. Unknown kind → KeyError → 422.
+# v1 contracts are frozen per kind with typed required fields while still
+# allowing additive keys (additionalProperties=True).
 # ---------------------------------------------------------------------------
 
-_ANY_OBJECT: dict[str, Any] = {"type": "object"}
+_UUID_RE = "^[0-9a-fA-F-]{36}$"
 
-SCHEMAS: dict[str, dict[str, Any]] = {f"{kind}@v1": _ANY_OBJECT for kind in TraceEventKind}
+SCHEMAS: dict[str, dict[str, Any]] = {
+    f"{TraceEventKind.CONTEXT_BUNDLE_CREATED}@v1": {
+        "type": "object",
+        "properties": {
+            "context_bundle_hash": {"type": "string", "minLength": 1},
+            "policy_id": {"type": "string", "minLength": 1},
+            "policy_ver": {"type": "integer", "minimum": 1},
+        },
+        "required": ["context_bundle_hash", "policy_id", "policy_ver"],
+        "additionalProperties": True,
+    },
+    f"{TraceEventKind.POLICY_EVAL_STARTED}@v1": {
+        "type": "object",
+        "properties": {
+            "policy_id": {"type": "string", "minLength": 1},
+            "policy_ver": {"type": "integer", "minimum": 1},
+            "fact_id": {"type": "string", "pattern": _UUID_RE},
+            "entity_id": {"type": "string", "pattern": _UUID_RE},
+        },
+        "minProperties": 1,
+        "additionalProperties": True,
+    },
+    f"{TraceEventKind.POLICY_EVAL_COMPLETED}@v1": {
+        "type": "object",
+        "properties": {
+            "decision": {"type": "string", "minLength": 1},
+            "policy_id": {"type": "string", "minLength": 1},
+            "policy_ver": {"type": "integer", "minimum": 1},
+            "fact_id": {"type": "string", "pattern": _UUID_RE},
+            "fact_ids": {"type": "array", "items": {"type": "string", "pattern": _UUID_RE}},
+        },
+        "minProperties": 1,
+        "additionalProperties": True,
+    },
+    f"{TraceEventKind.EXCEPTION_RAISED}@v1": {
+        "type": "object",
+        "properties": {
+            "code": {"type": "string", "minLength": 1},
+            "reason": {"type": "string", "minLength": 1},
+            "approval_id": {"type": "string", "pattern": _UUID_RE},
+        },
+        "required": ["code", "reason"],
+        "additionalProperties": True,
+    },
+    f"{TraceEventKind.EXCEPTION_APPROVED}@v1": {
+        "type": "object",
+        "properties": {
+            "approval_id": {"type": "string", "pattern": _UUID_RE},
+            "reason": {"type": "string"},
+        },
+        "required": ["approval_id"],
+        "additionalProperties": True,
+    },
+    f"{TraceEventKind.EXCEPTION_DENIED}@v1": {
+        "type": "object",
+        "properties": {
+            "approval_id": {"type": "string", "pattern": _UUID_RE},
+            "reason": {"type": "string"},
+        },
+        "required": ["approval_id"],
+        "additionalProperties": True,
+    },
+    f"{TraceEventKind.TOOL_CALL_STARTED}@v1": {
+        "type": "object",
+        "properties": {
+            "tool": {"type": "string"},
+            "tool_name": {"type": "string"},
+        },
+        "minProperties": 1,
+        "additionalProperties": True,
+    },
+    f"{TraceEventKind.TOOL_CALL_COMPLETED}@v1": {
+        "type": "object",
+        "properties": {
+            "tool": {"type": "string"},
+            "tool_name": {"type": "string"},
+            "ok": {"type": "boolean"},
+        },
+        "minProperties": 1,
+        "additionalProperties": True,
+    },
+    f"{TraceEventKind.WRITE_PROPOSED}@v1": {
+        "type": "object",
+        "properties": {
+            "resource_kind": {"type": "string", "minLength": 1},
+            "resource_id": {"type": "string", "minLength": 1},
+        },
+        "required": ["resource_kind", "resource_id"],
+        "additionalProperties": True,
+    },
+    f"{TraceEventKind.WRITE_COMMITTED}@v1": {
+        "type": "object",
+        "properties": {
+            "resource_kind": {"type": "string", "minLength": 1},
+            "resource_id": {"type": "string", "minLength": 1},
+        },
+        "required": ["resource_kind", "resource_id"],
+        "additionalProperties": True,
+    },
+    f"{TraceEventKind.OUTCOME_OBSERVED}@v1": {
+        "type": "object",
+        "properties": {
+            "outcome_id": {"type": "string", "pattern": _UUID_RE},
+            "metric": {"type": "string", "minLength": 1},
+            "value": {"type": "number"},
+        },
+        "required": ["outcome_id", "metric", "value"],
+        "additionalProperties": True,
+    },
+}
 
 
 class TraceEventValidationError(ValueError):
@@ -93,6 +202,19 @@ class TraceRecord:
     created_at: datetime
 
 
+@dataclass(frozen=True)
+class TraceApproval:
+    """Approval envelope detached from raw events (C4-E)."""
+
+    id: UUID
+    trace_id: UUID
+    requested_at: datetime
+    approver_entity_id: UUID
+    decided_at: datetime | None
+    decision: str | None
+    reason: str | None
+
+
 @dataclass
 class TraceStep:
     """Materialised step: group of events between started/completed pairs (replay view)."""
@@ -112,7 +234,9 @@ class AuditPacket:
     why: dict[str, Any]  # policy eval + exception chain + precedent list
     evidence: list[dict[str, Any]]  # content refs with citations
     facts_as_of: list[dict[str, Any]]  # temporal snapshot at request time
+    approvals: list[dict[str, Any]]  # approval envelope history
     writes: list[dict[str, Any]]  # linked write events
+    policy: dict[str, Any]  # policy id/version/schema at decision-time
     as_of: datetime
 
 

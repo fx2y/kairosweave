@@ -1,5 +1,8 @@
 /* tslint:disable */
 /* eslint-disable */
+export * from './ApprovalCreateIn';
+export * from './ApprovalDecisionIn';
+export * from './ApprovalOut';
 export * from './AuditOut';
 export * from './BundleEvidence';
 export * from './BundleItem';
@@ -42,6 +45,27 @@ export * from './SnapshotBuildOut';
 export * from './TraceCreateIn';
 export * from './TraceCreateOut';
 export * from './TraceEventIn';
+export * from './TraceEventInOneOf';
+export * from './TraceEventInOneOf1';
+export * from './TraceEventInOneOf10';
+export * from './TraceEventInOneOf10Payload';
+export * from './TraceEventInOneOf1Payload';
+export * from './TraceEventInOneOf2';
+export * from './TraceEventInOneOf2Payload';
+export * from './TraceEventInOneOf3';
+export * from './TraceEventInOneOf3Payload';
+export * from './TraceEventInOneOf4';
+export * from './TraceEventInOneOf4Payload';
+export * from './TraceEventInOneOf5';
+export * from './TraceEventInOneOf5Payload';
+export * from './TraceEventInOneOf6';
+export * from './TraceEventInOneOf6Payload';
+export * from './TraceEventInOneOf7';
+export * from './TraceEventInOneOf7Payload';
+export * from './TraceEventInOneOf8';
+export * from './TraceEventInOneOf8Payload';
+export * from './TraceEventInOneOf9';
+export * from './TraceEventInOneOfPayload';
 export * from './TraceEventKind';
 export * from './TraceEventOut';
 export * from './TraceOut';

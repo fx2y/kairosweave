@@ -21,22 +21,34 @@ import { mapValues } from '../runtime';
 export interface AuditOut {
   /**
    *
+   * @type {Array<{ [key: string]: any; }>}
+   * @memberof AuditOut
+   */
+  approvals: Array<{ [key: string]: any }>;
+  /**
+   *
    * @type {Date}
    * @memberof AuditOut
    */
   asOf: Date;
   /**
    *
-   * @type {Array<{ [key: string]: any; }>}
+   * @type {Array<{ [key: string]: any; } | null>}
    * @memberof AuditOut
    */
-  evidence: Array<{ [key: string]: any }>;
+  evidence: Array<{ [key: string]: any } | null>;
   /**
    *
    * @type {Array<{ [key: string]: any; } | null>}
    * @memberof AuditOut
    */
   factsAsOf: Array<{ [key: string]: any } | null>;
+  /**
+   *
+   * @type {{ [key: string]: any; }}
+   * @memberof AuditOut
+   */
+  policy: { [key: string]: any };
   /**
    *
    * @type {string}
@@ -67,9 +79,11 @@ export interface AuditOut {
  * Check if a given object implements the AuditOut interface.
  */
 export function instanceOfAuditOut(value: object): value is AuditOut {
+  if (!('approvals' in value) || value['approvals'] === undefined) return false;
   if (!('asOf' in value) || value['asOf'] === undefined) return false;
   if (!('evidence' in value) || value['evidence'] === undefined) return false;
   if (!('factsAsOf' in value) || value['factsAsOf'] === undefined) return false;
+  if (!('policy' in value) || value['policy'] === undefined) return false;
   if (!('traceId' in value) || value['traceId'] === undefined) return false;
   if (!('viewVer' in value) || value['viewVer'] === undefined) return false;
   if (!('why' in value) || value['why'] === undefined) return false;
@@ -86,9 +100,11 @@ export function AuditOutFromJSONTyped(json: any, ignoreDiscriminator: boolean): 
     return json;
   }
   return {
+    approvals: json['approvals'],
     asOf: new Date(json['as_of']),
     evidence: json['evidence'],
     factsAsOf: json['facts_as_of'],
+    policy: json['policy'],
     traceId: json['trace_id'],
     viewVer: json['view_ver'],
     why: json['why'],
@@ -109,9 +125,11 @@ export function AuditOutToJSONTyped(
   }
 
   return {
+    approvals: value['approvals'],
     as_of: value['asOf'].toISOString(),
     evidence: value['evidence'],
     facts_as_of: value['factsAsOf'],
+    policy: value['policy'],
     trace_id: value['traceId'],
     view_ver: value['viewVer'],
     why: value['why'],

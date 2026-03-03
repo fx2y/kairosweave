@@ -430,7 +430,7 @@ class WriteEventLinkRecord(Base):
 
 
 class AuditPacketCacheRecord(Base):
-    """Cached audit packets keyed by (trace_id, view_ver) (C4 §6 / N-C4-DOM-APP)."""
+    """Cached audit packets keyed by (trace_id, view_ver, as_of) (C4 §6 / N-C4-DOM-APP)."""
 
     __tablename__ = "audit_packet_cache"
 
@@ -445,7 +445,11 @@ class AuditPacketCacheRecord(Base):
         nullable=False,
     )
     view_ver: Mapped[int] = mapped_column(Integer, primary_key=True, nullable=False)
-    as_of: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    as_of: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        primary_key=True,
+        nullable=False,
+    )
     packet: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
     cached_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False

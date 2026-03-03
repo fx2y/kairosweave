@@ -1,9 +1,129 @@
 {
   "components": {
     "schemas": {
+      "ApprovalCreateIn": {
+        "properties": {
+          "approver_entity_id": {
+            "format": "uuid",
+            "title": "Approver Entity Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "approver_entity_id"
+        ],
+        "title": "ApprovalCreateIn",
+        "type": "object"
+      },
+      "ApprovalDecisionIn": {
+        "properties": {
+          "decision": {
+            "enum": [
+              "approved",
+              "denied"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 1024,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "decision"
+        ],
+        "title": "ApprovalDecisionIn",
+        "type": "object"
+      },
+      "ApprovalOut": {
+        "properties": {
+          "approver_entity_id": {
+            "format": "uuid",
+            "title": "Approver Entity Id",
+            "type": "string"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "requested_at": {
+            "format": "date-time",
+            "title": "Requested At",
+            "type": "string"
+          },
+          "trace_id": {
+            "format": "uuid",
+            "title": "Trace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "trace_id",
+          "requested_at",
+          "approver_entity_id",
+          "decided_at",
+          "decision",
+          "reason"
+        ],
+        "title": "ApprovalOut",
+        "type": "object"
+      },
       "AuditOut": {
         "description": "200 response for GET /traces/{trace_id}/audit.",
         "properties": {
+          "approvals": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Approvals",
+            "type": "array"
+          },
           "as_of": {
             "format": "date-time",
             "title": "As Of",
@@ -24,6 +144,11 @@
             },
             "title": "Facts As Of",
             "type": "array"
+          },
+          "policy": {
+            "additionalProperties": true,
+            "title": "Policy",
+            "type": "object"
           },
           "trace_id": {
             "format": "uuid",
@@ -54,7 +179,9 @@
           "why",
           "evidence",
           "facts_as_of",
+          "approvals",
           "writes",
+          "policy",
           "as_of"
         ],
         "title": "AuditOut",
@@ -821,7 +948,7 @@
           "metric": {
             "maxLength": 128,
             "minLength": 1,
-            "pattern": "^[^\\x00]+$",
+            "pattern": "^[^\\x00]*\\S[^\\x00]*$",
             "title": "Metric",
             "type": "string"
           },
@@ -1397,6 +1524,11 @@
             ],
             "title": "As Of"
           },
+          "debug": {
+            "default": false,
+            "title": "Debug",
+            "type": "boolean"
+          },
           "k": {
             "default": 10,
             "maximum": 50.0,
@@ -1458,7 +1590,7 @@
           "metric": {
             "maxLength": 128,
             "minLength": 1,
-            "pattern": "^[^\\x00]+$",
+            "pattern": "^[^\\x00]*\\S[^\\x00]*$",
             "title": "Metric",
             "type": "string"
           },
@@ -1674,6 +1806,10 @@
             "title": "Policy Ver",
             "type": "integer"
           },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
           "traceparent": {
             "anyOf": [
               {
@@ -1688,6 +1824,7 @@
         },
         "required": [
           "id",
+          "run_id",
           "policy_id",
           "policy_ver",
           "context_bundle_hash",
@@ -1699,6 +1836,445 @@
       },
       "TraceEventIn": {
         "description": "Append an event to a trace (C4 §2).\n\nkind: must be a known TraceEventKind value (frozen allowlist; use payload.kind_detail for ext).",
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "idempotency_key": {
+                "maxLength": 512,
+                "minLength": 1,
+                "type": "string"
+              },
+              "kind": {
+                "const": "context.bundle.created",
+                "type": "string"
+              },
+              "payload": {
+                "additionalProperties": true,
+                "properties": {
+                  "context_bundle_hash": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "policy_id": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "policy_ver": {
+                    "minimum": 1.0,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "context_bundle_hash",
+                  "policy_id",
+                  "policy_ver"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "kind",
+              "payload",
+              "idempotency_key"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "idempotency_key": {
+                "maxLength": 512,
+                "minLength": 1,
+                "type": "string"
+              },
+              "kind": {
+                "const": "policy.eval.started",
+                "type": "string"
+              },
+              "payload": {
+                "additionalProperties": true,
+                "minProperties": 1,
+                "properties": {
+                  "entity_id": {
+                    "pattern": "^[0-9a-fA-F-]{36}$",
+                    "type": "string"
+                  },
+                  "fact_id": {
+                    "pattern": "^[0-9a-fA-F-]{36}$",
+                    "type": "string"
+                  },
+                  "policy_id": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "policy_ver": {
+                    "minimum": 1.0,
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "required": [
+              "kind",
+              "payload",
+              "idempotency_key"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "idempotency_key": {
+                "maxLength": 512,
+                "minLength": 1,
+                "type": "string"
+              },
+              "kind": {
+                "const": "policy.eval.completed",
+                "type": "string"
+              },
+              "payload": {
+                "additionalProperties": true,
+                "minProperties": 1,
+                "properties": {
+                  "decision": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "fact_id": {
+                    "pattern": "^[0-9a-fA-F-]{36}$",
+                    "type": "string"
+                  },
+                  "fact_ids": {
+                    "items": {
+                      "pattern": "^[0-9a-fA-F-]{36}$",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "policy_id": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "policy_ver": {
+                    "minimum": 1.0,
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "required": [
+              "kind",
+              "payload",
+              "idempotency_key"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "idempotency_key": {
+                "maxLength": 512,
+                "minLength": 1,
+                "type": "string"
+              },
+              "kind": {
+                "const": "exception.raised",
+                "type": "string"
+              },
+              "payload": {
+                "additionalProperties": true,
+                "properties": {
+                  "approval_id": {
+                    "pattern": "^[0-9a-fA-F-]{36}$",
+                    "type": "string"
+                  },
+                  "code": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "reason": {
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code",
+                  "reason"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "kind",
+              "payload",
+              "idempotency_key"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "idempotency_key": {
+                "maxLength": 512,
+                "minLength": 1,
+                "type": "string"
+              },
+              "kind": {
+                "const": "exception.approved",
+                "type": "string"
+              },
+              "payload": {
+                "additionalProperties": true,
+                "properties": {
+                  "approval_id": {
+                    "pattern": "^[0-9a-fA-F-]{36}$",
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "approval_id"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "kind",
+              "payload",
+              "idempotency_key"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "idempotency_key": {
+                "maxLength": 512,
+                "minLength": 1,
+                "type": "string"
+              },
+              "kind": {
+                "const": "exception.denied",
+                "type": "string"
+              },
+              "payload": {
+                "additionalProperties": true,
+                "properties": {
+                  "approval_id": {
+                    "pattern": "^[0-9a-fA-F-]{36}$",
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "approval_id"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "kind",
+              "payload",
+              "idempotency_key"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "idempotency_key": {
+                "maxLength": 512,
+                "minLength": 1,
+                "type": "string"
+              },
+              "kind": {
+                "const": "tool.call.started",
+                "type": "string"
+              },
+              "payload": {
+                "additionalProperties": true,
+                "minProperties": 1,
+                "properties": {
+                  "tool": {
+                    "type": "string"
+                  },
+                  "tool_name": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "required": [
+              "kind",
+              "payload",
+              "idempotency_key"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "idempotency_key": {
+                "maxLength": 512,
+                "minLength": 1,
+                "type": "string"
+              },
+              "kind": {
+                "const": "tool.call.completed",
+                "type": "string"
+              },
+              "payload": {
+                "additionalProperties": true,
+                "minProperties": 1,
+                "properties": {
+                  "ok": {
+                    "type": "boolean"
+                  },
+                  "tool": {
+                    "type": "string"
+                  },
+                  "tool_name": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "required": [
+              "kind",
+              "payload",
+              "idempotency_key"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "idempotency_key": {
+                "maxLength": 512,
+                "minLength": 1,
+                "type": "string"
+              },
+              "kind": {
+                "const": "write.proposed",
+                "type": "string"
+              },
+              "payload": {
+                "additionalProperties": true,
+                "properties": {
+                  "resource_id": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "resource_kind": {
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "resource_kind",
+                  "resource_id"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "kind",
+              "payload",
+              "idempotency_key"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "idempotency_key": {
+                "maxLength": 512,
+                "minLength": 1,
+                "type": "string"
+              },
+              "kind": {
+                "const": "write.committed",
+                "type": "string"
+              },
+              "payload": {
+                "additionalProperties": true,
+                "properties": {
+                  "resource_id": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "resource_kind": {
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "resource_kind",
+                  "resource_id"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "kind",
+              "payload",
+              "idempotency_key"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "idempotency_key": {
+                "maxLength": 512,
+                "minLength": 1,
+                "type": "string"
+              },
+              "kind": {
+                "const": "outcome.observed",
+                "type": "string"
+              },
+              "payload": {
+                "additionalProperties": true,
+                "properties": {
+                  "metric": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "outcome_id": {
+                    "pattern": "^[0-9a-fA-F-]{36}$",
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "outcome_id",
+                  "metric",
+                  "value"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "kind",
+              "payload",
+              "idempotency_key"
+            ],
+            "type": "object"
+          }
+        ],
         "properties": {
           "idempotency_key": {
             "maxLength": 512,
@@ -1718,6 +2294,7 @@
         },
         "required": [
           "kind",
+          "payload",
           "idempotency_key"
         ],
         "title": "TraceEventIn",
@@ -1870,7 +2447,7 @@
             "description": "Content already exists – idempotent no-op",
             "links": {
               "fetchContentById": {
-                "description": "Follow the returned content_id into the canonical GET route.",
+                "description": "Follow the returned content_id into canonical GET.",
                 "operationId": "get_content_api_v1_content__content_id__get",
                 "parameters": {
                   "content_id": "$response.body#/id"
@@ -1882,7 +2459,7 @@
             "description": "Content ingested and stored",
             "links": {
               "fetchContentById": {
-                "description": "Follow the returned content_id into the canonical GET route.",
+                "description": "Follow the returned content_id into canonical GET.",
                 "operationId": "get_content_api_v1_content__content_id__get",
                 "parameters": {
                   "content_id": "$response.body#/id"
@@ -2120,7 +2697,7 @@
             "description": "Entity already resolved – idempotent no-op",
             "links": {
               "fetchEntityById": {
-                "description": "Follow the returned entity_id into the canonical GET route.",
+                "description": "Follow the returned entity_id into canonical GET.",
                 "operationId": "get_entity_api_v1_entity__entity_id__get",
                 "parameters": {
                   "entity_id": "$response.body#/id"
@@ -2139,7 +2716,7 @@
             "description": "Entity created",
             "links": {
               "fetchEntityById": {
-                "description": "Follow the returned entity_id into the canonical GET route.",
+                "description": "Follow the returned entity_id into canonical GET.",
                 "operationId": "get_entity_api_v1_entity__entity_id__get",
                 "parameters": {
                   "entity_id": "$response.body#/id"
@@ -2490,9 +3067,37 @@
             },
             "description": "Trace created",
             "links": {
+              "appendTraceEvent": {
+                "description": "Append event against created trace_id.",
+                "operationId": "append_event_api_v1_traces__trace_id__events_post",
+                "parameters": {
+                  "trace_id": "$response.body#/id"
+                }
+              },
+              "createTraceApproval": {
+                "description": "Create approval envelope for created trace_id.",
+                "operationId": "create_approval_api_v1_traces__trace_id__approvals_post",
+                "parameters": {
+                  "trace_id": "$response.body#/id"
+                }
+              },
+              "fetchTraceAudit": {
+                "description": "Fetch audit packet for created trace_id.",
+                "operationId": "get_audit_api_v1_traces__trace_id__audit_get",
+                "parameters": {
+                  "trace_id": "$response.body#/id"
+                }
+              },
               "fetchTraceById": {
-                "description": "Follow the returned trace_id into the canonical GET route.",
+                "description": "Fetch trace materialized view for the created trace.",
                 "operationId": "get_trace_api_v1_traces__trace_id__get",
+                "parameters": {
+                  "trace_id": "$response.body#/id"
+                }
+              },
+              "fetchTraceReplay": {
+                "description": "Fetch replay projection for created trace_id.",
+                "operationId": "get_replay_api_v1_traces__trace_id__replay_get",
                 "parameters": {
                   "trace_id": "$response.body#/id"
                 }
@@ -2609,6 +3214,258 @@
           }
         },
         "summary": "Get Trace",
+        "tags": [
+          "traces"
+        ]
+      }
+    },
+    "/api/v1/traces/{trace_id}/approvals": {
+      "get": {
+        "operationId": "list_approvals_api_v1_traces__trace_id__approvals_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "trace_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "00000000-0000-0000-0000-000000000000"
+              ],
+              "format": "uuid",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "title": "Trace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ApprovalOut"
+                  },
+                  "title": "Response List Approvals Api V1 Traces  Trace Id  Approvals Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Approval list"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Malformed request body or missing required field"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Trace not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Invalid request spec"
+          }
+        },
+        "summary": "List Approvals",
+        "tags": [
+          "traces"
+        ]
+      },
+      "post": {
+        "operationId": "create_approval_api_v1_traces__trace_id__approvals_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "trace_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "00000000-0000-0000-0000-000000000000"
+              ],
+              "format": "uuid",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "title": "Trace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovalCreateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalOut"
+                }
+              }
+            },
+            "description": "Approval created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Malformed request body or missing required field"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Trace not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Invalid request spec"
+          }
+        },
+        "summary": "Create Approval",
+        "tags": [
+          "traces"
+        ]
+      }
+    },
+    "/api/v1/traces/{trace_id}/approvals/{approval_id}/decision": {
+      "post": {
+        "operationId": "decide_approval_api_v1_traces__trace_id__approvals__approval_id__decision_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "trace_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "00000000-0000-0000-0000-000000000000"
+              ],
+              "format": "uuid",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "title": "Trace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "approval_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "00000000-0000-0000-0000-000000000000"
+              ],
+              "format": "uuid",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "title": "Approval Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovalDecisionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalOut"
+                }
+              }
+            },
+            "description": "Approval decision recorded"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Malformed request body or missing required field"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Trace not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Invalid request spec"
+          }
+        },
+        "summary": "Decide Approval",
         "tags": [
           "traces"
         ]
@@ -2962,7 +3819,16 @@
                 }
               }
             },
-            "description": "Offline eval completed"
+            "description": "Offline eval completed",
+            "links": {
+              "fetchEvalScoreboard": {
+                "description": "Read scoreboard for the evaluated snapshot.",
+                "operationId": "scoreboard_api_v1_worldmodel_scoreboard_get",
+                "parameters": {
+                  "snapshot_id": "$response.body#/snapshot_id"
+                }
+              }
+            }
           },
           "400": {
             "content": {
@@ -3353,7 +4219,16 @@
                 }
               }
             },
-            "description": "Snapshot built (idempotent by graph_hash)"
+            "description": "Snapshot built (idempotent by graph_hash)",
+            "links": {
+              "fetchSnapshotScoreboard": {
+                "description": "Fetch scoreboard for the built snapshot id.",
+                "operationId": "scoreboard_api_v1_worldmodel_scoreboard_get",
+                "parameters": {
+                  "snapshot_id": "$response.body#/snapshot_id"
+                }
+              }
+            }
           },
           "400": {
             "content": {

@@ -22,17 +22,18 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal, cast
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
-from kairosweave.api.deps import get_session, get_trace_service
+from kairosweave.api.deps import get_session, get_trace_service, get_workflow_adapter
 from kairosweave.api.schemas import Problem
 from kairosweave.domain.sanitize import sanitize_json
 from kairosweave.services.trace import TraceService
+from kairosweave.temporal.ports import WorkflowPort
 from kairosweave.trace.correlation import annotate_current_span, resolve_traceparent
-from kairosweave.trace.domain import TraceEventKind
-from pydantic import BaseModel, Field
+from kairosweave.trace.domain import SCHEMAS, TraceEventKind
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
 log = logging.getLogger(__name__)
@@ -73,11 +74,32 @@ class TraceCreateOut(BaseModel):
     """201 response for POST /traces."""
 
     id: UUID
+    run_id: str
     policy_id: str
     policy_ver: int
     context_bundle_hash: str
     traceparent: str | None
     created_at: datetime
+
+
+def _trace_event_one_of() -> list[dict[str, Any]]:
+    """Build OpenAPI oneOf variants directly from frozen domain kind@v1 schemas."""
+    variants: list[dict[str, Any]] = []
+    for kind in TraceEventKind:
+        payload_schema = SCHEMAS[f"{kind}@v1"]
+        variants.append(
+            {
+                "type": "object",
+                "properties": {
+                    "kind": {"type": "string", "const": str(kind)},
+                    "payload": payload_schema,
+                    "idempotency_key": {"type": "string", "minLength": 1, "maxLength": 512},
+                },
+                "required": ["kind", "payload", "idempotency_key"],
+                "additionalProperties": False,
+            }
+        )
+    return variants
 
 
 class TraceEventIn(BaseModel):
@@ -86,8 +108,12 @@ class TraceEventIn(BaseModel):
     kind: must be a known TraceEventKind value (frozen allowlist; use payload.kind_detail for ext).
     """
 
+    model_config = ConfigDict(
+        json_schema_extra=cast(dict[str, Any], {"oneOf": _trace_event_one_of()})
+    )
+
     kind: TraceEventKind = Field(description="Canonical event kind from TraceEventKind allowlist")
-    payload: dict[str, Any] = Field(default_factory=dict)
+    payload: dict[str, Any]
     idempotency_key: str = Field(min_length=1, max_length=512)
 
 
@@ -138,8 +164,29 @@ class AuditOut(BaseModel):
     why: dict[str, Any]
     evidence: list[dict[str, Any]]
     facts_as_of: list[dict[str, Any]]
+    approvals: list[dict[str, Any]]
     writes: list[dict[str, Any]]
+    policy: dict[str, Any]
     as_of: datetime
+
+
+class ApprovalCreateIn(BaseModel):
+    approver_entity_id: UUID
+
+
+class ApprovalDecisionIn(BaseModel):
+    decision: Literal["approved", "denied"]
+    reason: str | None = Field(default=None, max_length=1024)
+
+
+class ApprovalOut(BaseModel):
+    id: UUID
+    trace_id: UUID
+    requested_at: datetime
+    approver_entity_id: UUID
+    decided_at: datetime | None
+    decision: str | None
+    reason: str | None
 
 
 # ---------------------------------------------------------------------------
@@ -153,7 +200,7 @@ class AuditOut(BaseModel):
     status_code=201,
     responses={201: {"description": "Trace created"}, **_RESPONSES},
 )
-def create_trace(
+async def create_trace(
     body: TraceCreateIn,
     response: Response,
     traceparent_header: str | None = Header(
@@ -163,6 +210,7 @@ def create_trace(
         pattern=_HEADER_SAFE_PATTERN,
     ),
     svc: TraceService = Depends(get_trace_service),
+    workflow: WorkflowPort = Depends(get_workflow_adapter),
     session: Session = Depends(get_session),
 ) -> TraceCreateOut:
     """POST /traces – create a new decision trace (C4 §2).
@@ -188,15 +236,30 @@ def create_trace(
     except ValueError as exc:
         session.rollback()
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    run_id = f"trace-run-{record.id}"
+    try:
+        run_id = await workflow.start_trace_run(
+            record.id,
+            {
+                "policy_id": record.policy_id,
+                "policy_ver": record.policy_ver,
+                "context_bundle_hash": record.context_bundle_hash,
+            },
+        )
+    except Exception:
+        log.exception("temporal start failed for trace_id=%s", record.id)
     annotate_current_span(
         trace_id=record.id,
+        run_id=run_id,
         policy_id=record.policy_id,
         policy_ver=record.policy_ver,
     )
+    response.headers["x-trace-run-id"] = run_id
     if record.traceparent:
         response.headers["traceparent"] = record.traceparent
     return TraceCreateOut(
         id=record.id,
+        run_id=run_id,
         policy_id=record.policy_id,
         policy_ver=record.policy_ver,
         context_bundle_hash=record.context_bundle_hash,
@@ -317,6 +380,106 @@ def get_replay(
     )
 
 
+@router.post(
+    "/{trace_id}/approvals",
+    response_model=ApprovalOut,
+    status_code=201,
+    responses={201: {"description": "Approval created"}, **_RESPONSES},
+)
+def create_approval(
+    trace_id: UUID,
+    body: ApprovalCreateIn,
+    svc: TraceService = Depends(get_trace_service),
+    session: Session = Depends(get_session),
+) -> ApprovalOut:
+    annotate_current_span(trace_id=trace_id, approver_entity_id=body.approver_entity_id)
+    try:
+        approval = svc.create_approval(
+            trace_id=trace_id,
+            approver_entity_id=body.approver_entity_id,
+        )
+        session.commit()
+    except KeyError as exc:
+        session.rollback()
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return ApprovalOut(
+        id=approval.id,
+        trace_id=approval.trace_id,
+        requested_at=approval.requested_at,
+        approver_entity_id=approval.approver_entity_id,
+        decided_at=approval.decided_at,
+        decision=approval.decision,
+        reason=approval.reason,
+    )
+
+
+@router.post(
+    "/{trace_id}/approvals/{approval_id}/decision",
+    response_model=ApprovalOut,
+    responses={200: {"description": "Approval decision recorded"}, **_RESPONSES},
+)
+def decide_approval(
+    trace_id: UUID,
+    approval_id: UUID,
+    body: ApprovalDecisionIn,
+    svc: TraceService = Depends(get_trace_service),
+    session: Session = Depends(get_session),
+) -> ApprovalOut:
+    annotate_current_span(
+        trace_id=trace_id,
+        approval_id=approval_id,
+        approval_decision=body.decision,
+    )
+    try:
+        approval = svc.decide_approval(
+            trace_id=trace_id,
+            approval_id=approval_id,
+            decision=body.decision,
+            reason=body.reason,
+        )
+        session.commit()
+    except KeyError as exc:
+        session.rollback()
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return ApprovalOut(
+        id=approval.id,
+        trace_id=approval.trace_id,
+        requested_at=approval.requested_at,
+        approver_entity_id=approval.approver_entity_id,
+        decided_at=approval.decided_at,
+        decision=approval.decision,
+        reason=approval.reason,
+    )
+
+
+@router.get(
+    "/{trace_id}/approvals",
+    response_model=list[ApprovalOut],
+    responses={200: {"description": "Approval list"}, **_RESPONSES},
+)
+def list_approvals(
+    trace_id: UUID,
+    svc: TraceService = Depends(get_trace_service),
+) -> list[ApprovalOut]:
+    annotate_current_span(trace_id=trace_id)
+    try:
+        rows = svc.list_approvals(trace_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return [
+        ApprovalOut(
+            id=row.id,
+            trace_id=row.trace_id,
+            requested_at=row.requested_at,
+            approver_entity_id=row.approver_entity_id,
+            decided_at=row.decided_at,
+            decision=row.decision,
+            reason=row.reason,
+        )
+        for row in rows
+    ]
+
+
 @router.get(
     "/{trace_id}/audit",
     response_model=AuditOut,
@@ -349,6 +512,8 @@ def get_audit(
         why=packet.why,
         evidence=packet.evidence,
         facts_as_of=packet.facts_as_of,
+        approvals=packet.approvals,
         writes=packet.writes,
+        policy=packet.policy,
         as_of=packet.as_of,
     )

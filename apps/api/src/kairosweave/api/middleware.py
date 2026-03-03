@@ -18,11 +18,23 @@ def traceparent_middleware() -> _HTTP_MIDDLEWARE:
         request: Request,
         call_next: Callable[[Request], Awaitable[Response]],
     ) -> Response:
+        inbound_traceparent = request.headers.get("traceparent")
+        inbound_tracestate = request.headers.get("tracestate")
         ctx = _PROPAGATOR.extract(request.headers)
         with _TRACER.start_as_current_span(request.url.path, context=ctx):
+            span = trace.get_current_span()
+            if span is not None:
+                if inbound_traceparent:
+                    span.set_attribute("kairosweave.traceparent", inbound_traceparent)
+                if inbound_tracestate:
+                    span.set_attribute("kairosweave.tracestate", inbound_tracestate)
             response = await call_next(request)
-        if "traceparent" in request.headers and "traceparent" not in response.headers:
-            response.headers["traceparent"] = request.headers["traceparent"]
+        if inbound_traceparent or inbound_tracestate:
+            _PROPAGATOR.inject(response.headers)
+        if inbound_traceparent and "traceparent" not in response.headers:
+            response.headers["traceparent"] = inbound_traceparent
+        if inbound_tracestate and "tracestate" not in response.headers:
+            response.headers["tracestate"] = inbound_tracestate
         return response
 
     return middleware

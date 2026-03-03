@@ -127,6 +127,7 @@ def similar(
             snapshot_id=body.snapshot_id,
             k=body.k,
             as_of=body.as_of,
+            debug=body.debug,
         )
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -224,6 +225,9 @@ def outcomes(
     except KeyError as exc:
         session.rollback()
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        session.rollback()
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     except SQLAlchemyError as exc:
         session.rollback()
         log.exception("worldmodel outcome write failed")
