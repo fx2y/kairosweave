@@ -40,6 +40,7 @@ log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/traces", tags=["traces"])
 _HEADER_SAFE_PATTERN = r"^[ -~]+$"
+_PG_INT4_MAX = 2_147_483_647
 
 # ---------------------------------------------------------------------------
 # Request / response schemas (stub; enriched in C4 implementation)
@@ -300,12 +301,17 @@ def append_event(
     seq is monotonically increasing within a trace.
     """
     annotate_current_span(trace_id=trace_id, trace_event_kind=body.kind)
+    cleaned_idempotency_key = _sanitize_required_text(
+        body.idempotency_key,
+        field_name="idempotency_key",
+    )
+    cleaned_payload = cast(dict[str, Any], sanitize_json(body.payload))
     try:
         event = svc.append_event(
             trace_id=trace_id,
             kind=body.kind,
-            payload=body.payload,
-            idempotency_key=body.idempotency_key,
+            payload=cleaned_payload,
+            idempotency_key=cleaned_idempotency_key,
         )
         session.commit()
     except KeyError as exc:
@@ -490,7 +496,12 @@ def get_audit(
     # str | None: avoids 422 when schemathesis sends literal "null" string for nullable date-time
     # (OpenAPI anyOf [{date-time}, {null}] causes schemathesis to generate "null" as query value)
     as_of: str | None = Query(None, description="Temporal slice for fact snapshot (ISO 8601)"),
-    view_ver: int = Query(1, ge=1, description="Audit packet view version"),
+    view_ver: int = Query(
+        1,
+        ge=1,
+        le=_PG_INT4_MAX,
+        description="Audit packet view version",
+    ),
     svc: TraceService = Depends(get_trace_service),
 ) -> AuditOut:
     """GET /traces/{trace_id}/audit – deterministic audit packet (cached, C4 §6)."""

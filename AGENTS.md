@@ -1,26 +1,9 @@
 # ∇ KAIROSWEAVE: CORE MANDATES
-
-## 0. METARULES
-- **ULTRA-TERSE**: Density > verbosity. Assume expert reader.
-- **ZERO DRIFT**: Code=Schema=Docs. CI fails on uncommitted/dirty.
-- **APPEND-ONLY**: State is an event log. Merge=redirect. DO NOTHING on dup.
-
-## 1. EXECUTION & SECRETS
-- **100% MISE**: `mise run <task>` ONLY. Direct `uv/pnpm/pytest`=FATAL.
-- **ZERO SECRETS**: No `.env`. `fnox exec` ONLY.
-- **CI PARITY**: CI strictly runs `mise run verify`. No bespoke workflows.
-
-## 2. ABI & CONTRACTS
-- **SOT CONTRACT**: OpenAPI snapshot committed. Drift=FATAL.
-- **FUZZ PROOF**: `schemathesis` enforces 100% compliance. 500=bug. 400/422/201 documented.
-- **COMMITTED SDK**: `@kairosweave/sdk` output tracked. `sdk:drift` checks idempotence.
-
-## 3. STATE & DATA
-- **JSONB MANDATE**: Flexible schemas (`meta`, `props`, `span`) MUST be `JSONB`.
-- **VECTOR/FTS**: `pgvector` HNSW (`<=>`), `pg_trgm` fuzzy, `websearch_to_tsquery`.
-- **DB ISOLATION**: Temporal/MinIO/pgvector via `compose`. Ephemeral `testcontainers` for tests.
-
-## 4. CODEX HIERARCHY
-- `@.codex/rules/toolchain.md`: DAG, TS/Python limits.
-- `@.codex/rules/backend.md`: API/Domain/Infra SoC, DB invariants.
-- `@.codex/rules/testing.md`: Fuzzing, Determinism, Isolation.
+**0. METARULES**: ULTRA-TERSE. Density > verbosity. Assume expert reader. ZERO DRIFT (Code=Schema=Docs). APPEND-ONLY (State=event log, Merge=redirect). SQLite truth > narrative drift. Intent-first execution.
+**1. EXECUTION**: 100% `mise run <task>`. Direct `uv/pnpm/pytest`=FATAL. ZERO SECRETS: `fnox exec` ONLY (no `.env`). CI parity = local `mise verify`.
+**2. CONTRACTS**: OpenAPI=SoT. Snapshot drift=FATAL. Fuzz `schemathesis` (100% compliance, 500=bug, 400/422=spec'd). Tracked SDK output.
+**3. INFRA/DATA**: `pgvector` pg18-trixie (port 5434), Official Temporal compose, MinIO. JSONB mandate for flex schemas. HNSW/pg_trgm.
+**4. HIERARCHY**:
+- `@.codex/rules/toolchain.md`: DAG, Speed, Static limits.
+- `@.codex/rules/backend.md`: SoC, DB invariants, Routing.
+- `@.codex/rules/testing.md`: Fuzzing, Testcontainers, Determinism.
