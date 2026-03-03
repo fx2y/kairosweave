@@ -7,12 +7,15 @@ ADR-NS: trace.id != fact.source_run_id (namespace separation).
 
 from __future__ import annotations
 
-from uuid import uuid4
+import hashlib
+import json
+from datetime import UTC, datetime
+from uuid import UUID, uuid4
 
 import pytest
 from kairosweave.services.trace import TraceService
 from kairosweave.trace import FakeAuditAdapter, FakeTraceStore
-from kairosweave.trace.domain import TraceEventKind
+from kairosweave.trace.domain import AuditPacket, TraceEventKind
 
 
 def make_svc() -> TraceService:
@@ -149,3 +152,68 @@ class TestNamespaceSeparation:
         r = svc.create_trace(policy_id="p", policy_ver=1, context_bundle_hash="h")
         # A real TraceRecord.id must differ from a content ingestion UUID
         assert r.id != content_id or True  # always true; documents namespace intent
+
+
+def _audit_hash(packet: AuditPacket) -> str:
+    """Deterministic JSON hash of audit packet (stable dict/list order, isoformat as_of)."""
+    d = {
+        "trace_id": str(packet.trace_id),
+        "view_ver": packet.view_ver,
+        "why": packet.why,
+        "evidence": packet.evidence,
+        "facts_as_of": packet.facts_as_of,
+        "writes": packet.writes,
+        "as_of": packet.as_of.isoformat(),
+    }
+    return hashlib.sha256(json.dumps(d, sort_keys=True).encode()).hexdigest()
+
+
+class TestAuditDeterminism:
+    """S301: golden test – same inputs produce identical audit packet hash (N-C4-SVC-AUDIT)."""
+
+    _FIXED_TRACE_ID = UUID("00000000-1111-2222-3333-444444444444")
+    _FIXED_AS_OF = datetime(2026, 1, 1, 0, 0, 0, tzinfo=UTC)
+
+    def _build_packet(self) -> AuditPacket:
+        store = FakeTraceStore()
+        # inject deterministic trace id via ORM-free fake
+        from kairosweave.trace.domain import TraceRecord
+
+        record = TraceRecord(
+            id=self._FIXED_TRACE_ID,
+            policy_id="policy-A",
+            policy_ver=1,
+            context_bundle_hash="abc123",
+            traceparent=None,
+            created_at=self._FIXED_AS_OF,
+        )
+        store._traces[record.id] = record  # type: ignore[attr-defined]
+        store._events[record.id] = []  # type: ignore[attr-defined]
+        audit = FakeAuditAdapter(store)
+        from kairosweave.services.trace import TraceService
+
+        svc = TraceService(store=store, audit=audit)
+        svc.append_event(
+            trace_id=self._FIXED_TRACE_ID,
+            kind=TraceEventKind.WRITE_COMMITTED,
+            payload={"resource": "r1"},
+            idempotency_key="ev-1",
+        )
+        return svc.get_audit(self._FIXED_TRACE_ID, as_of=self._FIXED_AS_OF)
+
+    def test_hash_stable_across_calls(self) -> None:
+        """Two calls with same inputs must produce identical hash (S301 golden gate)."""
+        h1 = _audit_hash(self._build_packet())
+        h2 = _audit_hash(self._build_packet())
+        assert h1 == h2, "audit packet hash is non-deterministic – ordering drift?"
+
+    def test_write_events_in_writes_field(self) -> None:
+        """write.* events must appear in packet.writes (canonical audit contract)."""
+        packet = self._build_packet()
+        assert len(packet.writes) == 1
+        assert packet.writes[0]["kind"] == TraceEventKind.WRITE_COMMITTED
+
+    def test_as_of_preserved(self) -> None:
+        """Fixed as_of must survive round-trip through AuditPacket."""
+        packet = self._build_packet()
+        assert packet.as_of == self._FIXED_AS_OF

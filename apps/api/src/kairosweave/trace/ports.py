@@ -174,7 +174,11 @@ class FakeAuditAdapter:
             why={"event_count": len(events)},
             evidence=[],
             facts_as_of=[],
-            writes=[e.__dict__ for e in events if e.kind.startswith("write.")],  # type: ignore[misc]
+            writes=[
+                {"seq": e.seq, "kind": e.kind, "payload": e.payload}
+                for e in events
+                if e.kind.startswith("write.")
+            ],
             as_of=as_of or datetime.now(tz=UTC),
         )
         self._cache[key] = packet

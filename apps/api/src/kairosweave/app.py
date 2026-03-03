@@ -6,6 +6,8 @@ from fastapi import APIRouter, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.openapi.utils import get_openapi
 from fastapi.responses import JSONResponse
+from opentelemetry import trace
+from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
 
 from kairosweave.api.routes import content as content_routes
 from kairosweave.api.routes import context as context_routes
@@ -141,6 +143,24 @@ def create_app(
     app.state.settings = resolved_settings
     app.state.session_factory = resolved_session_factory
     app.state.blob_store = resolved_blob_store
+
+    # W3C Trace Context middleware (N-C4-CORR-OTEL / S312 / snippet T304)
+    # Extracts traceparent from incoming request, starts a no-op span (OTel configured
+    # at deployment via OTEL_EXPORTER_* env), echoes traceparent in response header.
+    # Business logic is zero – propagation only; attrs (trace_id/policy_id) are attached
+    # by the route layer when a trace record is available.
+    _prop = TraceContextTextMapPropagator()
+    _tracer = trace.get_tracer("kairosweave.api")
+
+    @app.middleware("http")
+    async def traceparent_middleware(request: Request, call_next):  # type: ignore[misc]
+        ctx = _prop.extract(request.headers)
+        with _tracer.start_as_current_span(request.url.path, context=ctx):
+            response = await call_next(request)
+        tp = request.headers.get("traceparent")
+        if tp:
+            response.headers["traceparent"] = tp
+        return response
 
     # memoize OpenAPI schema – second call returns cached dict, no regen
     def custom_openapi() -> dict:  # type: ignore[type-arg]
