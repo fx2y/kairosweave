@@ -323,3 +323,13 @@ def test_worldmodel_outcome_simulate_eval_flow(
     )
     assert board_get.status_code == 200
     assert board_get.json()["snapshot_id"] == str(snapshot_id)
+
+    board_get_null = client.get("/api/v1/worldmodel/scoreboard", params={"snapshot_id": "null"})
+    assert board_get_null.status_code == 200
+    assert board_get_null.json()["snapshot_id"] == str(snapshot_id)
+
+    board_get_invalid = client.get(
+        "/api/v1/worldmodel/scoreboard", params={"snapshot_id": "not-a-uuid"}
+    )
+    assert board_get_invalid.status_code == 200
+    assert board_get_invalid.json()["snapshot_id"] == str(snapshot_id)

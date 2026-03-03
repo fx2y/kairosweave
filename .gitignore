@@ -66,5 +66,7 @@ spec-*/
 !spec-0/
 spec-0/*
 !spec-0/04*
+!spec-0/sql/
+!spec-0/sql/04-07-*.sql
 # spec-0/*.md
 !spec-0/00-learnings.sqlite

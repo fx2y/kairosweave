@@ -37,6 +37,15 @@ log = logging.getLogger(__name__)
 router = APIRouter(prefix="/worldmodel", tags=["worldmodel"])
 
 
+def _parse_optional_snapshot_id(snapshot_id: str | None) -> UUID | None:
+    if not snapshot_id or snapshot_id.lower() == "null":
+        return None
+    try:
+        return UUID(snapshot_id)
+    except ValueError:
+        return None
+
+
 @router.post(
     "/snapshot/build",
     response_model=SnapshotBuildOut,
@@ -327,12 +336,7 @@ def scoreboard(
     ),
     svc: WorldModelService = Depends(get_worldmodel_service),
 ) -> ScoreboardOut:
-    parsed_snapshot_id: UUID | None = None
-    if snapshot_id and snapshot_id.lower() != "null":
-        try:
-            parsed_snapshot_id = UUID(snapshot_id)
-        except ValueError:
-            parsed_snapshot_id = None
+    parsed_snapshot_id = _parse_optional_snapshot_id(snapshot_id)
     try:
         board = svc.get_scoreboard(snapshot_id=parsed_snapshot_id)
     except SQLAlchemyError as exc:
