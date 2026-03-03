@@ -23,7 +23,8 @@ from kairosweave.services.events import EventService
 from kairosweave.services.fact import FactIngestService
 from kairosweave.services.mention import MentionService
 from kairosweave.services.trace import TraceService
-from kairosweave.temporal.ports import NoopWorkflowAdapter
+from kairosweave.temporal.adapter import TemporalWorkflowAdapter
+from kairosweave.temporal.ports import WorkflowPort
 from kairosweave.worldmodel.ports import FakeWorldModelAdapter
 from sqlalchemy.orm import Session
 
@@ -98,9 +99,13 @@ def get_trace_service(session: Session = Depends(get_session)) -> TraceService:
     return TraceService(store=repo, audit=repo)
 
 
-def get_workflow_adapter(request: Request) -> NoopWorkflowAdapter:  # noqa: ARG001
-    """DI factory for WorkflowPort; replaced with real Temporal client adapter in C4."""
-    return NoopWorkflowAdapter()
+def get_workflow_adapter(request: Request) -> WorkflowPort:
+    settings = cast(Settings, request.app.state.settings)
+    return TemporalWorkflowAdapter(
+        address=settings.temporal_address,
+        namespace=settings.temporal_namespace,
+        task_queue=settings.temporal_task_queue,
+    )
 
 
 def get_worldmodel_adapter(request: Request) -> FakeWorldModelAdapter:  # noqa: ARG001

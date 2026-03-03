@@ -364,14 +364,21 @@ outputs = [".cache/mise/web-smoke.stamp"]
 # ---------------------------------------------------------------------------
 
 [tasks."temporal:replay-test"]
-description = "Temporal workflow replay determinism gate (C4 §3) – stub until Wave-2 impl"
+description = "Temporal workflow replay determinism gate (C4 §3)"
 depends = ["_deps-py"]
 run = [
-  "bash -c 'echo temporal:replay-test: SKIP – Temporal workflow impl pending Wave-2; exit 0'",
+  "fnox exec -- uv run pytest -q apps/api/tests/unit/test_temporal_replay.py",
   "mkdir -p .cache/mise",
   "touch .cache/mise/temporal-replay-test.stamp"
 ]
-sources = ["apps/api/src/kairosweave/temporal/**", "infra/temporal/**"]
+sources = [
+  "apps/api/src/kairosweave/temporal/**",
+  "apps/api/src/kairosweave/services/trace.py",
+  "apps/api/src/kairosweave/trace/**",
+  "apps/api/tests/unit/test_temporal_replay.py",
+  "infra/temporal/**",
+  "pyproject.toml",
+]
 outputs = [".cache/mise/temporal-replay-test.stamp"]
 
 [tasks."worldmodel:test"]

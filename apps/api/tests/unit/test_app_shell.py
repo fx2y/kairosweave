@@ -13,6 +13,9 @@ def minimal_settings() -> Settings:
         app_name="test",
         app_env="test",
         database_url="postgresql+psycopg://x:x@localhost/x",
+        temporal_address="127.0.0.1:7233",
+        temporal_namespace="default",
+        temporal_task_queue="test-trace",
         minio_endpoint="http://localhost:9000",
         minio_region="us-east-1",
         minio_root_user="x",
@@ -62,6 +65,14 @@ def test_openapi_error_responses_use_problem_schema(shell_app) -> None:
 
     assert content_get["404"]["content"]["application/json"]["schema"]["$ref"].endswith("/Problem")
     assert entity_get["404"]["content"]["application/json"]["schema"]["$ref"].endswith("/Problem")
+
+
+def test_openapi_400_allows_parser_plain_text(shell_app) -> None:
+    spec = shell_app.openapi()
+    trace_post = spec["paths"]["/api/v1/traces"]["post"]["responses"]["400"]["content"]
+
+    assert trace_post["application/json"]["schema"]["$ref"].endswith("/Problem")
+    assert trace_post["text/plain"]["schema"]["type"] == "string"
 
 
 def test_openapi_post_routes_link_to_follow_up_gets(shell_app) -> None:

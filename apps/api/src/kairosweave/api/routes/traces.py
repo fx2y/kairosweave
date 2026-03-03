@@ -25,10 +25,12 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
 from kairosweave.api.deps import get_session, get_trace_service
 from kairosweave.api.schemas import Problem
+from kairosweave.domain.sanitize import sanitize_json
 from kairosweave.services.trace import TraceService
+from kairosweave.trace.correlation import annotate_current_span, resolve_traceparent
 from kairosweave.trace.domain import TraceEventKind
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -36,6 +38,7 @@ from sqlalchemy.orm import Session
 log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/traces", tags=["traces"])
+_HEADER_SAFE_PATTERN = r"^[ -~]+$"
 
 # ---------------------------------------------------------------------------
 # Request / response schemas (stub; enriched in C4 implementation)
@@ -58,7 +61,12 @@ class TraceCreateIn(BaseModel):
     # schemathesis serializes BIGINT_MAX as float (9.22e18 → JSON float → Pydantic error)
     policy_ver: int = Field(ge=1, le=9007199254740991)
     context_bundle_hash: str = Field(min_length=1, max_length=512, pattern=r"^[^\x00]+$")
-    traceparent: str | None = Field(None, description="W3C Trace Context traceparent header")
+    traceparent: str | None = Field(
+        None,
+        max_length=128,
+        pattern=_HEADER_SAFE_PATTERN,
+        description="W3C Trace Context traceparent header",
+    )
 
 
 class TraceCreateOut(BaseModel):
@@ -147,6 +155,13 @@ class AuditOut(BaseModel):
 )
 def create_trace(
     body: TraceCreateIn,
+    response: Response,
+    traceparent_header: str | None = Header(
+        default=None,
+        alias="traceparent",
+        max_length=128,
+        pattern=_HEADER_SAFE_PATTERN,
+    ),
     svc: TraceService = Depends(get_trace_service),
     session: Session = Depends(get_session),
 ) -> TraceCreateOut:
@@ -155,17 +170,31 @@ def create_trace(
     Requires policy_id, policy_ver, context_bundle_hash; traceparent optional (W3C propagation).
     Returns trace_id; use trace_id to append events.
     """
+    traceparent = resolve_traceparent(
+        body_traceparent=_sanitize_text(body.traceparent),
+        header_traceparent=_sanitize_text(traceparent_header),
+    )
     try:
         record = svc.create_trace(
-            policy_id=body.policy_id,
+            policy_id=_sanitize_required_text(body.policy_id, field_name="policy_id"),
             policy_ver=body.policy_ver,
-            context_bundle_hash=body.context_bundle_hash,
-            traceparent=body.traceparent,
+            context_bundle_hash=_sanitize_required_text(
+                body.context_bundle_hash,
+                field_name="context_bundle_hash",
+            ),
+            traceparent=traceparent,
         )
         session.commit()
     except ValueError as exc:
         session.rollback()
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    annotate_current_span(
+        trace_id=record.id,
+        policy_id=record.policy_id,
+        policy_ver=record.policy_ver,
+    )
+    if record.traceparent:
+        response.headers["traceparent"] = record.traceparent
     return TraceCreateOut(
         id=record.id,
         policy_id=record.policy_id,
@@ -174,6 +203,20 @@ def create_trace(
         traceparent=record.traceparent,
         created_at=record.created_at,
     )
+
+
+def _sanitize_text(value: str | None) -> str | None:
+    if value is None:
+        return None
+    cleaned = str(sanitize_json(value))
+    return cleaned or None
+
+
+def _sanitize_required_text(value: str, *, field_name: str) -> str:
+    cleaned = _sanitize_text(value)
+    if cleaned is None:
+        raise ValueError(f"{field_name} required")
+    return cleaned
 
 
 @router.post(
@@ -193,6 +236,7 @@ def append_event(
     Idempotency: same idempotency_key → same event returned, no duplicate inserted.
     seq is monotonically increasing within a trace.
     """
+    annotate_current_span(trace_id=trace_id, trace_event_kind=body.kind)
     try:
         event = svc.append_event(
             trace_id=trace_id,
@@ -227,6 +271,7 @@ def get_trace(
     svc: TraceService = Depends(get_trace_service),
 ) -> TraceOut:
     """GET /traces/{trace_id} – materialized trace view (state derived from events)."""
+    annotate_current_span(trace_id=trace_id)
     try:
         record = svc.get_trace(trace_id)
     except KeyError as exc:
@@ -253,6 +298,7 @@ def get_replay(
     svc: TraceService = Depends(get_trace_service),
 ) -> ReplayOut:
     """GET /traces/{trace_id}/replay – reconstruct exact step sequence from events."""
+    annotate_current_span(trace_id=trace_id)
     try:
         steps = svc.get_replay(trace_id)
     except KeyError as exc:
@@ -285,6 +331,7 @@ def get_audit(
     svc: TraceService = Depends(get_trace_service),
 ) -> AuditOut:
     """GET /traces/{trace_id}/audit – deterministic audit packet (cached, C4 §6)."""
+    annotate_current_span(trace_id=trace_id, audit_view_ver=view_ver)
     # Parse as_of: treat absent/null/empty/invalid as None (schemathesis sends arbitrary strings)
     parsed_as_of: datetime | None = None
     if as_of and as_of.lower() != "null":

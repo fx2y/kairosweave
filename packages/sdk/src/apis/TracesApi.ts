@@ -49,6 +49,7 @@ export interface AppendEventApiV1TracesTraceIdEventsPostRequest {
 
 export interface CreateTraceApiV1TracesPostRequest {
   traceCreateIn: TraceCreateIn;
+  traceparent?: string | null;
 }
 
 export interface GetAuditApiV1TracesTraceIdAuditGetRequest {
@@ -152,6 +153,10 @@ export class TracesApi extends runtime.BaseAPI {
     const headerParameters: runtime.HTTPHeaders = {};
 
     headerParameters['Content-Type'] = 'application/json';
+
+    if (requestParameters['traceparent'] != null) {
+      headerParameters['traceparent'] = String(requestParameters['traceparent']);
+    }
 
     let urlPath = `/api/v1/traces`;
 
