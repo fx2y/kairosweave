@@ -243,3 +243,127 @@ class PrecedentSpec(BaseModel):
     include_neighbors: bool = False
     time_decay_weight: float = Field(0.20, ge=0.0, le=1.0)
     edge_pref_weight: float = Field(0.20, ge=0.0, le=1.0)
+
+
+# ---------------------------------------------------------------------------
+# World-model schemas (Cycle-6)
+# ---------------------------------------------------------------------------
+
+
+class SnapshotBuildIn(BaseModel):
+    as_of: datetime | None = None
+
+
+class SnapshotBuildOut(BaseModel):
+    snapshot_id: UUID
+    as_of: datetime | None = None
+    graph_hash: str
+    node_count: int
+    edge_count: int
+    created: bool
+
+
+class EmbeddingBuildIn(BaseModel):
+    snapshot_id: UUID
+
+
+class EmbeddingBuildOut(BaseModel):
+    snapshot_id: UUID
+    vector_count: int
+    config_hash: str
+    embedding_hash: str
+    config: dict[str, Any]
+
+
+class SimilarSpec(BaseModel):
+    node_type: str = Field(pattern="^(trace|step|fact|entity)$")
+    node_id: UUID
+    snapshot_id: UUID | None = None
+    as_of: datetime | None = None
+    k: int = Field(10, ge=1, le=50)
+
+
+class SimilarItem(BaseModel):
+    node_type: str
+    node_id: UUID
+    score: float
+    channels: dict[str, float]
+    weights: dict[str, float | str]
+
+
+class SimilarOut(BaseModel):
+    snapshot_id: UUID
+    items: list[SimilarItem]
+    planner: str
+
+
+class PrecedentPersistIn(BaseModel):
+    trace_id: UUID
+    as_of: datetime | None = None
+    snapshot_id: UUID | None = None
+    k: int = Field(5, ge=1, le=20)
+
+
+class PrecedentItem(BaseModel):
+    ord: int
+    node_type: str
+    node_id: UUID
+    score: float
+    details: dict[str, Any]
+
+
+class PrecedentOut(BaseModel):
+    trace_id: UUID
+    as_of: datetime
+    snapshot_id: UUID
+    items: list[PrecedentItem]
+
+
+class OutcomeIn(BaseModel):
+    trace_id: UUID
+    metric: str = Field(min_length=1, max_length=128, pattern=r"^[^\x00]+$")
+    value: float = Field(allow_inf_nan=False)
+    observed_at: datetime
+    linked_fact_id: UUID | None = None
+    meta: dict[str, Any] = Field(default_factory=dict)
+
+
+class OutcomeOut(BaseModel):
+    id: UUID
+    trace_id: UUID
+    metric: str
+    value: float
+    observed_at: datetime
+    linked_fact_id: UUID | None
+    meta: dict[str, Any]
+
+
+class SimulateIn(BaseModel):
+    trace_id: UUID
+    metric: str = Field(min_length=1, max_length=128, pattern=r"^[^\x00]+$")
+    as_of: datetime | None = None
+    snapshot_id: UUID | None = None
+    k: int = Field(5, ge=1, le=20)
+
+
+class SimulateOut(BaseModel):
+    trace_id: UUID
+    snapshot_id: UUID
+    metric: str
+    delta: float
+    confidence: float
+    based_on: list[UUID]
+    assumptions: list[str]
+
+
+class EvalRunIn(BaseModel):
+    snapshot_id: UUID | None = None
+
+
+class ScoreboardOut(BaseModel):
+    snapshot_id: UUID
+    evaluated_at: datetime
+    case_count: int
+    hit_at_10: float
+    avg_lift: float
+    payload: dict[str, Any]

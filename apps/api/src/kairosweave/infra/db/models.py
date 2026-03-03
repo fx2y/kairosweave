@@ -450,3 +450,188 @@ class AuditPacketCacheRecord(Base):
     cached_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
+
+
+# ---------------------------------------------------------------------------
+# World-model plane (N-C6-DB / Wave-6)
+# ---------------------------------------------------------------------------
+
+
+class WorldSnapshotRecord(Base):
+    """Immutable graph snapshot metadata for structural world-model builds."""
+
+    __tablename__ = "world_snapshot"
+    __table_args__ = (
+        UniqueConstraint("graph_hash", name="uq_world_snapshot_graph_hash"),
+        Index("ix_world_snapshot_created_at", "created_at"),
+    )
+
+    id: Mapped[UUID] = mapped_column(
+        SAUUID(as_uuid=True),
+        primary_key=True,
+        server_default=func.gen_random_uuid(),
+    )
+    as_of: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    graph_hash: Mapped[str] = mapped_column(TEXT, nullable=False)
+    node_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    edge_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    config_hash: Mapped[str] = mapped_column(TEXT, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class WorldEdgeRecord(Base):
+    """Deterministic adjacency edges keyed by world snapshot id."""
+
+    __tablename__ = "world_edge"
+    __table_args__ = (
+        CheckConstraint("weight > 0", name="ck_world_edge_weight_pos"),
+        Index("ix_world_edge_snapshot_src", "snapshot_id", "src_type", "src_id"),
+        Index("ix_world_edge_snapshot_dst", "snapshot_id", "dst_type", "dst_id"),
+    )
+
+    snapshot_id: Mapped[UUID] = mapped_column(
+        SAUUID(as_uuid=True),
+        ForeignKey(
+            "world_snapshot.id",
+            ondelete="CASCADE",
+            name="fk_world_edge_snapshot_id_world_snapshot",
+        ),
+        primary_key=True,
+        nullable=False,
+    )
+    src_type: Mapped[str] = mapped_column(TEXT, primary_key=True, nullable=False)
+    src_id: Mapped[UUID] = mapped_column(SAUUID(as_uuid=True), primary_key=True, nullable=False)
+    dst_type: Mapped[str] = mapped_column(TEXT, primary_key=True, nullable=False)
+    dst_id: Mapped[UUID] = mapped_column(SAUUID(as_uuid=True), primary_key=True, nullable=False)
+    weight: Mapped[float] = mapped_column(Float, nullable=False, server_default="1.0")
+
+
+class NodeEmbedRecord(Base):
+    """Structural vector embeddings keyed by (node_type, node_id, snapshot_id)."""
+
+    __tablename__ = "node_embed"
+    __table_args__ = (
+        Index("ix_node_embed_snapshot_node", "snapshot_id", "node_type", "node_id"),
+        Index(
+            "node_embed_hnsw",
+            "emb",
+            postgresql_using="hnsw",
+            postgresql_ops={"emb": "vector_l2_ops"},
+        ),
+    )
+
+    node_type: Mapped[str] = mapped_column(TEXT, primary_key=True, nullable=False)
+    node_id: Mapped[UUID] = mapped_column(SAUUID(as_uuid=True), primary_key=True, nullable=False)
+    snapshot_id: Mapped[UUID] = mapped_column(
+        SAUUID(as_uuid=True),
+        ForeignKey(
+            "world_snapshot.id",
+            ondelete="CASCADE",
+            name="fk_node_embed_snapshot_id_world_snapshot",
+        ),
+        primary_key=True,
+        nullable=False,
+    )
+    emb: Mapped[list[float]] = mapped_column(Vector(128), nullable=False)
+    config_hash: Mapped[str] = mapped_column(TEXT, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class TracePrecedentRecord(Base):
+    """Immutable persisted precedent set for a trace at a concrete as_of instant."""
+
+    __tablename__ = "trace_precedent"
+    __table_args__ = (Index("ix_trace_precedent_lookup", "trace_id", "as_of"),)
+
+    trace_id: Mapped[UUID] = mapped_column(
+        SAUUID(as_uuid=True),
+        ForeignKey("trace.id", ondelete="CASCADE", name="fk_trace_precedent_trace_id_trace"),
+        primary_key=True,
+        nullable=False,
+    )
+    as_of: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), primary_key=True, nullable=False
+    )
+    ord: Mapped[int] = mapped_column(Integer, primary_key=True, nullable=False)
+    snapshot_id: Mapped[UUID] = mapped_column(
+        SAUUID(as_uuid=True),
+        ForeignKey(
+            "world_snapshot.id",
+            ondelete="CASCADE",
+            name="fk_trace_precedent_snapshot_id_world_snapshot",
+        ),
+        nullable=False,
+    )
+    node_type: Mapped[str] = mapped_column(TEXT, nullable=False)
+    node_id: Mapped[UUID] = mapped_column(SAUUID(as_uuid=True), nullable=False)
+    score: Mapped[float] = mapped_column(Float, nullable=False)
+    details: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, server_default="{}")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class TraceOutcomeRecord(Base):
+    """Outcome observations linked to decision trace and optional fact evidence row."""
+
+    __tablename__ = "trace_outcome"
+    __table_args__ = (
+        CheckConstraint("metric <> ''", name="ck_trace_outcome_metric_nonempty"),
+        Index("ix_trace_outcome_trace_metric_ts", "trace_id", "metric", "observed_at"),
+        Index("ix_trace_outcome_fact", "linked_fact_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(
+        SAUUID(as_uuid=True),
+        primary_key=True,
+        server_default=func.gen_random_uuid(),
+    )
+    trace_id: Mapped[UUID] = mapped_column(
+        SAUUID(as_uuid=True),
+        ForeignKey("trace.id", ondelete="CASCADE", name="fk_trace_outcome_trace_id_trace"),
+        nullable=False,
+    )
+    metric: Mapped[str] = mapped_column(TEXT, nullable=False)
+    value: Mapped[float] = mapped_column(Float, nullable=False)
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    linked_fact_id: Mapped[UUID | None] = mapped_column(
+        SAUUID(as_uuid=True),
+        ForeignKey("fact.id", ondelete="SET NULL", name="fk_trace_outcome_linked_fact_id_fact"),
+        nullable=True,
+    )
+    meta: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, server_default="{}")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class WorldEvalScoreboardRecord(Base):
+    """Offline evaluation aggregate for a world snapshot (hit@k + lift)."""
+
+    __tablename__ = "world_eval_scoreboard"
+    __table_args__ = (Index("ix_world_eval_scoreboard_evaluated_at", "evaluated_at"),)
+
+    snapshot_id: Mapped[UUID] = mapped_column(
+        SAUUID(as_uuid=True),
+        ForeignKey(
+            "world_snapshot.id",
+            ondelete="CASCADE",
+            name="fk_world_eval_scoreboard_snapshot_id_world_snapshot",
+        ),
+        primary_key=True,
+        nullable=False,
+    )
+    evaluated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    case_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    hit_at_10: Mapped[float] = mapped_column(Float, nullable=False)
+    avg_lift: Mapped[float] = mapped_column(Float, nullable=False)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, server_default="{}")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )

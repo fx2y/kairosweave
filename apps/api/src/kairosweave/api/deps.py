@@ -15,6 +15,7 @@ from kairosweave.infra.db import (
     MentionRepository,
     SessionFactory,
     TraceRepository,
+    WorldModelRepository,
 )
 from kairosweave.services.content import ContentIngestService
 from kairosweave.services.context import ContextService
@@ -23,6 +24,7 @@ from kairosweave.services.events import EventService
 from kairosweave.services.fact import FactIngestService
 from kairosweave.services.mention import MentionService
 from kairosweave.services.trace import TraceService
+from kairosweave.services.worldmodel import WorldModelService
 from kairosweave.temporal.adapter import TemporalWorkflowAdapter
 from kairosweave.temporal.ports import WorkflowPort
 from kairosweave.worldmodel.ports import FakeWorldModelAdapter
@@ -105,6 +107,14 @@ def get_workflow_adapter(request: Request) -> WorkflowPort:
         address=settings.temporal_address,
         namespace=settings.temporal_namespace,
         task_queue=settings.temporal_task_queue,
+    )
+
+
+def get_worldmodel_service(session: Session = Depends(get_session)) -> WorldModelService:
+    return WorldModelService(
+        world_repo=WorldModelRepository(session),
+        fact_repo=FactRepository(session),
+        event_repo=EventRepository(session),
     )
 
 

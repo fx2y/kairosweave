@@ -13,6 +13,7 @@ from kairosweave.api.routes import context as context_routes
 from kairosweave.api.routes import entity as entity_routes
 from kairosweave.api.routes import events, health
 from kairosweave.api.routes import traces as trace_routes
+from kairosweave.api.routes import worldmodel as worldmodel_routes
 from kairosweave.api.schemas import Problem
 from kairosweave.config import Settings
 from kairosweave.infra.blob import BlobStore, MinioAdapter
@@ -230,6 +231,7 @@ def create_app(
     api.include_router(entity_routes.router)
     api.include_router(context_routes.router)
     api.include_router(trace_routes.router)
+    api.include_router(worldmodel_routes.router)
     app.include_router(api)
 
     # Problem shape for all 4xx/5xx – single error contract (TK02)

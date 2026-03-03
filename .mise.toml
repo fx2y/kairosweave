@@ -382,14 +382,25 @@ sources = [
 outputs = [".cache/mise/temporal-replay-test.stamp"]
 
 [tasks."worldmodel:test"]
-description = "World-model graph+embedding+simulation tests (C6) – stub until Wave-6 impl"
+description = "World-model graph+embedding+simulation tests (C6)"
 depends = ["_deps-py"]
 run = [
-  "bash -c 'echo worldmodel:test: SKIP – world model impl pending Wave-6; exit 0'",
+  "fnox exec -- uv run pytest -q apps/api/tests/unit/test_worldmodel_domain.py apps/api/tests/integration/test_worldmodel.py",
   "mkdir -p .cache/mise",
   "touch .cache/mise/worldmodel-test.stamp"
 ]
-sources = ["apps/api/src/kairosweave/worldmodel/**"]
+sources = [
+  "apps/api/src/kairosweave/worldmodel/**",
+  "apps/api/src/kairosweave/services/worldmodel.py",
+  "apps/api/src/kairosweave/infra/db/repositories/worldmodel.py",
+  "apps/api/src/kairosweave/api/routes/worldmodel.py",
+  "apps/api/src/kairosweave/api/schemas.py",
+  "apps/api/src/kairosweave/infra/db/models.py",
+  "apps/api/alembic/versions/20260303_0010_worldmodel_core.py",
+  "apps/api/tests/unit/test_worldmodel_domain.py",
+  "apps/api/tests/integration/test_worldmodel.py",
+  "pyproject.toml",
+]
 outputs = [".cache/mise/worldmodel-test.stamp"]
 
 [tasks.verify]
