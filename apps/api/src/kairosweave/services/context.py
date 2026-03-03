@@ -11,7 +11,7 @@ Citation guard: domain.citation.guard_evidence strips unbacked evidence (N614/TK
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 from uuid import UUID
 
 from kairosweave.api.schemas import (
@@ -50,13 +50,14 @@ class ContextService:
         Retrieves hybrid candidates, applies citation guard, encodes cursor.
         debug=True emits per-item channel contributions plus bundle diagnostics.
         """
+        as_of = self._normalize_as_of(spec.as_of)
         weights = DEFAULT_WEIGHTS
         return self._assemble(
             self._sanitize_query(spec.q),
             q_emb=spec.q_emb,
             seed_ids=None,
             weights=weights,
-            as_of=spec.as_of,
+            as_of=as_of,
             ef_search=spec.ef_search,
             k=spec.k,
             cursor=spec.cursor,
@@ -75,6 +76,7 @@ class ContextService:
         Normalizes weights so they still sum to 1.0.
         seed_ids: [spec.fact_id] if supplied (structural expansion anchor).
         """
+        as_of = self._normalize_as_of(spec.as_of)
         w = DEFAULT_WEIGHTS
         # Apply bias: boost time + struct, scale down lex + sem proportionally
         bias_time = spec.time_decay_weight
@@ -93,7 +95,7 @@ class ContextService:
         if spec.fact_id is not None:
             seed_ids.append(spec.fact_id)
 
-        trace_ids, trace_q = self._trace_anchor(spec.trace_id, as_of=spec.as_of)
+        trace_ids, trace_q = self._trace_anchor(spec.trace_id, as_of=as_of)
         seed_ids.extend(trace_ids)
 
         q = self._sanitize_query(spec.q) or (
@@ -108,7 +110,7 @@ class ContextService:
             q_emb=spec.q_emb,
             seed_ids=seed_ids or None,
             weights=w_biased,
-            as_of=spec.as_of,
+            as_of=as_of,
             ef_search=spec.ef_search,
             k=spec.k,
             cursor=spec.cursor,
@@ -252,3 +254,11 @@ class ContextService:
             return None
         cleaned = str(sanitize_json(value)).strip()
         return cleaned or None
+
+    def _normalize_as_of(self, value: datetime | None) -> datetime | None:
+        """Canonicalize as_of to UTC so DB adapters never see extreme offsets."""
+        if value is None:
+            return None
+        if value.tzinfo is None:
+            return value.replace(tzinfo=UTC)
+        return value.astimezone(UTC)

@@ -296,6 +296,23 @@ def test_precedent_requires_anchor(client: TestClient) -> None:
     assert resp.json()["items"] == []
 
 
+def test_precedent_accepts_extreme_timezone_offset(client: TestClient) -> None:
+    """Schema-valid as_of offsets must not be rejected as 422 under fuzzing."""
+    resp = client.post(
+        "/api/v1/context/precedent",
+        json={
+            "fact_id": "9e4bba31-2592-ad6a-e4e1-3e9924de8a51",
+            "q": "",
+            "as_of": "6457-03-09T18:58:50.524288+18:11",
+            "k": 25,
+            "debug": True,
+            "include_neighbors": True,
+        },
+    )
+    assert resp.status_code == 200
+    assert "items" in resp.json()
+
+
 def test_precedent_with_fact_id(client: TestClient, db_session: Session) -> None:
     """POST /context/precedent with fact_id uses seed for structural expansion (N613)."""
     repo = FactRepository(db_session)
