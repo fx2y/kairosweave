@@ -2,13 +2,64 @@ name: ci
 
 on:
   push:
+    branches: [main]
   pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
 
 jobs:
-  verify:
+  api:
+    name: Python Lint, Typecheck & Unit/Replay Tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: jdx/mise-action@v3
-      - run: mise install
-      - run: fnox exec -- mise run verify
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Sync Python dependencies
+        run: uv sync --group dev --frozen
+
+      - name: Lint & format check (Ruff)
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+
+      - name: Typecheck (Pyright)
+        run: uv run pyright
+
+      - name: Unit & Temporal replay tests (Pytest)
+        run: uv run pytest -q apps/api/tests/unit
+
+  web-sdk:
+    name: TypeScript SDK & Web Checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install JS dependencies
+        run: pnpm install --no-frozen-lockfile
+
+      - name: Lint & typecheck generated SDK
+        run: |
+          pnpm -C packages/sdk exec biome check src
+          pnpm -C packages/sdk run check
+
+      - name: Lint, typecheck & build web console
+        run: |
+          pnpm -C apps/web exec biome check .
+          pnpm -C apps/web exec tsc --noEmit
+          pnpm -C apps/web exec next build
